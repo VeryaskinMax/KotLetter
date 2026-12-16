@@ -1,0 +1,317 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// A test-only executable replaces the network boundary in the UI acceptance host.
+// All database and synchronisation operations use the application implementation.
+func TestUIBridge(t *testing.T) {
+	if os.Getenv("KOTLETTER_UI_TEST") != "1" {
+		t.Skip("used by Tests/ui.sh")
+	}
+	var r request
+	if e := json.NewDecoder(os.Stdin).Decode(&r); e != nil {
+		t.Fatal(e)
+	}
+	enc := json.NewEncoder(os.Stdout)
+	var value any
+	var e error
+	c := newFixture()
+	// Exercise the real non-blocking profile lock without opening a network connection.
+	if r.Endpoint.Host == "bin.example.test" && (r.Action == "sync" || r.Action == "purge") {
+		release, err := lock(r)
+		if err != nil {
+			enc.Encode(map[string]any{"error": safe(err)})
+			return
+		}
+		defer release()
+	}
+	switch r.Action {
+	case "syncDrafts":
+		value = true // test host must never log into an external IMAP server
+	case "applyMoveRules":
+		// Keep the progress state observable even on tiny synthetic mailboxes.
+		time.Sleep(600 * time.Millisecond)
+		value, e = run(r, func(progress) {})
+	case "scrollFixture", "threadFixture", "mappingFixture", "readerFixture":
+		var s *store
+		s, e = openStore(r)
+		if e == nil {
+			defer s.Close()
+			if r.Action == "readerFixture" {
+				e = readerFixture(s, 120)
+			} else if r.Action == "mappingFixture" {
+				inbox := folder{"INBOX", "Входящие", "/", true, true}
+				e = s.catalog([]folder{inbox, {"Filed", "Архив", "/", true, false}}, true)
+				if e == nil {
+					_, e = s.Exec("UPDATE folders SET valid=1,baseline=50000")
+				}
+				if e == nil {
+					_, e = s.Exec("INSERT INTO inventory VALUES('INBOX',16637,0)")
+				}
+				for i := 1; i <= r.Size && e == nil; i++ {
+					e = s.insert(inbox, 1, uint32(i), letter{Subject: "Письмо", Date: int64(i)}, "", "")
+				}
+			} else if r.Action == "scrollFixture" {
+				inbox := folder{"INBOX", "Входящие", "/", true, true}
+				draft := folder{"Drafts", systemFolders[2], "/", true, true}
+				spam := folder{"Junk", systemFolders[3], "/", true, true}
+				trash := folder{"Trash", systemFolders[4], "/", true, true}
+				e = s.catalog([]folder{inbox, draft, spam, trash}, true)
+				for _, box := range []folder{draft, spam, trash} {
+					if e == nil {
+						e = s.insert(box, 1, 1, letter{Subject: "Служебное письмо", Address: "service@example.test"}, "", "")
+					}
+				}
+				for i := 1; i <= 100 && e == nil; i++ {
+					address := []string{"news@github.com", "news@figma.com", "news@notion.so", "news@example.test"}[(i-1)%4]
+					if i == 100 || i == 1 {
+						address = "pair@example.test"
+					}
+					msg := letter{Version: 2, Subject: fmt.Sprintf("Письмо %03d", i), MessageID: fmt.Sprintf("<scroll-%d@test>", i), Sender: address, Address: address, Body: "Предпросмотр сообщения", Date: int64(100000 + i), Seen: true}
+					e = s.insert(inbox, 1, uint32(i), msg, "", "")
+				}
+			} else {
+				e = comparisonThread(s)
+			}
+		}
+		value = true
+	case "checkPendingSent":
+		// Isolated UI tests must never connect to a real IMAP server.
+		value = false
+	case "send", "sendMailing":
+		if r.Draft.Subject == "Sender switch fixture" && (r.Profile != "00000000-0000-0000-0000-000000000022" ||
+			r.Secret.Login != "second" || r.Endpoint.Host != "second-smtp.example.test" ||
+			r.Draft.From != "second@example.test" || r.Draft.Body != "\n\nВторой" || r.Draft.To != "recipient@example.test") {
+			e = notice("Профиль, адресат, подпись или настройки отправителя не совпадают.")
+			break
+		}
+		var s *store
+		s, e = openStore(r)
+		if e == nil {
+			defer s.Close()
+			e = s.send(r, func(_ request, _ []byte, recipients []string) error {
+				for _, recipient := range recipients {
+					if recipient == "unknown@example.test" {
+						return unconfirmedSMTP
+					}
+					if recipient == "reject@example.test" {
+						if r.Action == "sendMailing" {
+							return recipientRefusal(550)
+						}
+						return notice("Тестовый сервер отклонил отправку.")
+					}
+				}
+				return nil
+			})
+		}
+		value = true
+	case "pushSeen":
+		value = true
+	case "purge":
+		if r.Endpoint.Host != "bin.example.test" || len(r.Trash) != 1 || r.Trash[0].Remote != "Trash" || r.Trash[0].UID != 1 || r.Trash[0].Valid != 1 {
+			e = connectionError
+			break
+		}
+		path := filepath.Join(r.Root, r.Profile+"-calls")
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, e = f.WriteString("p")
+		f.Close()
+		value = true
+	case "smtp", "imap", "checkFolders":
+		if r.Secret.Login != "anna" || r.Secret.Password != "fixture" {
+			e = loginError
+		} else if r.Action == "checkFolders" {
+			value, e = c.folders()
+		} else {
+			value = true
+		}
+	case "discover":
+		list, _ := c.folders()
+		list = append(list, folder{"Container", "Container", "/", false, false}, folder{"Container/Team", "Container/Team", "/", true, true})
+		value = list
+	case "watchInbox":
+		value = false
+		if r.Inbox == nil || r.Secret.Login != "anna" || r.Secret.Password != "fixture" {
+			e = loginError
+			break
+		}
+		switch r.Endpoint.Host {
+		case "unready.example.test":
+			// A temporary outage before the first IDLE acknowledgement.
+			e = atStage(io.ErrUnexpectedEOF, "idle", "IDLE", "INBOX", nil)
+		case "recover.example.test":
+			// A second EXAMINE must use the newest successful inbox cursor.
+			if r.Inbox.Next == 2 {
+				enc.Encode(map[string]any{"progress": progress{InboxReady: true, InboxChanged: true}})
+				io.Copy(io.Discard, os.Stdin)
+				break
+			}
+			enc.Encode(map[string]any{"progress": progress{InboxReady: true}})
+			e = atStage(io.ErrUnexpectedEOF, "idle", "IDLE", "INBOX", nil)
+		case "instant.example.test", "lost.example.test":
+			enc.Encode(map[string]any{"progress": progress{InboxReady: true}})
+			time.Sleep(600 * time.Millisecond)
+			if r.Endpoint.Host == "lost.example.test" {
+				e = atStage(io.ErrUnexpectedEOF, "idle", "IDLE", "INBOX", nil)
+				break
+			}
+			for range 8 {
+				enc.Encode(map[string]any{"progress": progress{InboxChanged: true}})
+			}
+			io.Copy(io.Discard, os.Stdin)
+		}
+	case "sync":
+		if r.Endpoint.Host == "moves.example.test" {
+			// A manual move is already queued before the user applies the
+			// rule. Drain both together and report only the confirmed batch.
+			value = true
+			if r.Move == nil {
+				break
+			}
+			s, err := openStore(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			list, err := s.folders()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := 1; i <= 100; i++ {
+				c.boxes["INBOX"].data[uint32(i)] = raw(i)
+			}
+			c.boxes["Junk"] = &sampleBox{1, map[uint32]string{1: raw(101)}}
+			e = s.flush(r, c, list, func(p progress) {
+				enc.Encode(progressResponse(p))
+				time.Sleep(180 * time.Millisecond)
+			})
+			break
+		}
+		if r.Endpoint.Host == "diagnostic.example.test" {
+			path := filepath.Join(r.Root, r.Profile+"-calls")
+			if _, err := os.Stat(path); os.IsNotExist(err) {
+				if err := os.WriteFile(path, []byte("failed"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				d := detailFor(atStage(io.ErrUnexpectedEOF, "snapshot", "EXAMINE", "INBOX", nil))
+				enc.Encode(progressResponse(progress{Diagnostic: &d}))
+				d.Command, d.Attempt, d.Reason = "UID_SEARCH_UNSEEN", 2, "unavailable"
+				enc.Encode(map[string]any{"diagnostic": d, "error": "private mailbox anna@example.test"})
+				return
+			}
+			value = true
+			break
+		}
+		if r.Endpoint.Host == "instant.example.test" || r.Endpoint.Host == "lost.example.test" || r.Endpoint.Host == "timer.example.test" {
+			f, err := os.OpenFile(filepath.Join(r.Root, r.Profile+"-calls"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kind := "f"
+			if r.InboxOnly {
+				kind = "i"
+			}
+			_, e = f.WriteString(kind)
+			f.Close()
+			enc.Encode(map[string]any{"progress": progress{Inbox: &inboxCursor{1, 1, 0}, Counted: true}})
+			if r.MeasureSync {
+				enc.Encode(progressResponse(progress{Timings: []syncTiming{{Command: "DIAL", Count: 1, MaxMs: 17, TotalMs: 17}}}))
+			}
+			time.Sleep(80 * time.Millisecond)
+			value = true
+			break
+		}
+		if r.Endpoint.Host == "idle.example.test" {
+			// Bind the hint to the temporary profile so cross-profile reuse fails.
+			hint := checkpoint{Valid: 1, Next: 101, Count: 100, Digest: r.Profile}
+			enc.Encode(map[string]any{"progress": progress{Loaded: 100, Total: 100, Counted: true,
+				Unchanged: r.Checkpoints["INBOX"] == hint, Checkpoints: map[string]checkpoint{"INBOX": hint}}})
+			value = true
+			break
+		}
+		if r.Endpoint.Host == "counter.example.test" || r.Endpoint.Host == "bin.example.test" {
+			path := filepath.Join(r.Root, r.Profile+"-calls")
+			f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = f.WriteString("x"); err != nil {
+				t.Fatal(err)
+			}
+			info, err := f.Stat()
+			f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			enc.Encode(map[string]any{"progress": progress{Loaded: int(info.Size()), Total: 50, Counted: true}})
+			time.Sleep(250 * time.Millisecond)
+			value = true
+			break
+		}
+		if r.Endpoint.Host == "pause.example.test" {
+			enc.Encode(map[string]any{"progress": progress{Loaded: 4, Total: 20, Counted: true}})
+			time.Sleep(45 * time.Second)
+			value = true
+			break
+		}
+		if r.Endpoint.Host == "offline.example.test" {
+			e = connectionError
+			break
+		}
+		if r.Endpoint.Host == "ready.example.test" {
+			value = true
+			break
+		}
+		// Match the production worker's parent-lifetime check during the UI test.
+		go func() { io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
+		var s *store
+		s, e = openStore(r)
+		if e == nil {
+			defer s.Close()
+			e = s.synchronize(r, c, func(p progress) { enc.Encode(map[string]any{"progress": p}); time.Sleep(1 * time.Second) })
+		}
+		value = true
+	default:
+		value, e = run(r, func(progress) {})
+	}
+	if e != nil {
+		enc.Encode(failureResponse(r.Action, e))
+	} else {
+		enc.Encode(map[string]any{"result": value})
+	}
+}
+
+func comparisonThread(s *store) error {
+	inbox := folder{"INBOX", "Входящие", "/", true, true}
+	sent := folder{"Sent", "Отправленные", "/", true, true}
+	if err := s.catalog([]folder{inbox, sent}, true); err != nil {
+		return err
+	}
+	topic := "Айдентика «Севера» — финальный пакет"
+	original := letter{MessageID: "<original@example.test>", Subject: topic, Sender: "Анна Белова", Address: "anna@sever.example", To: "max@sever.example", Body: "Максим, отправлю финальные материалы в четверг. Какие версии логотипа нужны для передачи разработчикам?", Date: 1796803200, Seen: true}
+	reply := letter{MessageID: "<reply@example.test>", ParentID: original.MessageID, Refs: []string{original.MessageID}, Subject: "Re: " + topic, Sender: "Максим Соколов", Address: "max@sever.example", To: "Анна Белова <anna@sever.example>", Body: "Анна, нужны версии для светлого и тёмного фона. Добавь, пожалуйста, примеры для презентации и сайта.", Date: original.Date + 3600, Seen: true}
+	last := letter{MessageID: "<last@example.test>", ParentID: reply.MessageID, Refs: []string{original.MessageID, reply.MessageID}, Subject: "Re: " + topic, Sender: original.Sender, Address: original.Address, To: original.To, Body: "Собрала финальные материалы по айдентике. В пакете есть всё, чтобы передать макеты в работу.", Date: reply.Date + 3600}
+	self := letter{MessageID: "<self@example.test>", Subject: "Проверка Отправленных KotLetter", Sender: reply.Sender, Address: reply.Address, To: reply.Address, Body: "Проверка сохранения отправленной копии.", Date: last.Date + 3600, Seen: true}
+	for _, row := range []struct {
+		box folder
+		uid uint32
+		msg letter
+	}{{inbox, 1, original}, {sent, 1, reply}, {inbox, 2, last}, {inbox, 3, self}, {sent, 2, self}} {
+		row.msg.Version = 2
+		if err := s.insert(row.box, 1, row.uid, row.msg, "", ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -1,0 +1,99 @@
+import Foundation
+
+private struct Envelope<T: Decodable & Sendable>: Decodable {
+  var result: T?
+  var error: String?
+  var diagnostic: SyncDiagnostic?
+  var progress: ProgressEvent?
+}
+// Owns one sync or a disposable read-only request. Cancellation before launch and
+// cancellation while waiting for the worker use the same lock.
+final class SyncWorker: @unchecked Sendable {
+  private let lock = NSLock()
+  private var process: Process?
+  private var cancelled = false
+  func launch(_ child: Process) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    guard !cancelled else { throw CancellationError() }
+    try child.run()
+    process = child
+  }
+  func stop() {
+    lock.lock()
+    defer { lock.unlock() }
+    cancelled = true
+    if let process, process.isRunning { process.terminate() }
+  }
+}
+
+enum Bridge {
+  static func call<T: Decodable & Sendable>(
+    _ request: Request, as: T.Type, worker: SyncWorker? = nil,
+    retry: @escaping @MainActor (SyncDiagnostic) -> Void = { _ in },
+    progress: @escaping @MainActor (ProgressEvent) -> Void = { _ in }
+  ) async throws -> T {
+    // Process and pipe I/O are blocking. Leave Swift's cooperative threads
+    // available for the UI, even with multiple slow IMAP sessions.
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let result = Result { try run(request, as: T.self, worker: worker, retry: retry, progress: progress) }
+        // Deliver completion after all progress notifications on the same queue.
+        DispatchQueue.main.async { continuation.resume(with: result) }
+      }
+    }
+  }
+
+  private static func run<T: Decodable & Sendable>(
+    _ request: Request, as: T.Type, worker: SyncWorker?,
+    retry: @escaping @MainActor (SyncDiagnostic) -> Void,
+    progress: @escaping @MainActor (ProgressEvent) -> Void
+  ) throws -> T {
+    guard let url = Bundle.main.url(forAuxiliaryExecutable: "kotletter-mail") else {
+      throw Failure(L("theMailComponentIsMissingFrom"))
+    }
+    let process = Process()
+    let input = Pipe()
+    let output = Pipe()
+    process.executableURL = url
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    var data = try JSONEncoder().encode(request)
+    data.append(10)
+    if let worker { try worker.launch(process) } else { try process.run() }
+    // The worker publishes its final envelope after committing the operation.
+    // Foundation reaps it asynchronously. waitUntilExit can stall on a
+    // cooperative executor thread even after the subprocess has exited.
+    var receivedFinal = false
+    defer {
+      try? input.fileHandleForWriting.close()
+      if !receivedFinal && process.isRunning { process.terminate() }
+    }
+    try input.fileHandleForWriting.write(contentsOf: data)
+    // The sync worker watches stdin for EOF to detect the app quitting.
+    var pending = Data()
+    while true {
+      let chunk = output.fileHandleForReading.availableData
+      if chunk.isEmpty { break }
+      // Scan only the new bytes. A single thread can span thousands of pipe reads.
+      var start = chunk.startIndex
+      while let end = chunk[start...].firstIndex(of: 10) {
+        pending.append(contentsOf: chunk[start..<end])
+        let event = try JSONDecoder().decode(Envelope<T>.self, from: pending)
+        pending.removeAll(keepingCapacity: true)
+        start = chunk.index(after: end)
+        if let message = event.error {
+          receivedFinal = true
+          throw Failure(WorkerText.localized(message), diagnostic: event.diagnostic)
+        }
+        if let detail = event.diagnostic { DispatchQueue.main.async { retry(detail) } }
+        if let update = event.progress { DispatchQueue.main.async { progress(update) } }
+        if let value = event.result { receivedFinal = true; return value }
+      }
+      pending.append(contentsOf: chunk[start...])
+    }
+    throw Failure(L("theMailComponentExitedBeforeConfirming"),
+      diagnostic: SyncDiagnostic(stage: .worker, reason: .worker_exit))
+  }
+}
