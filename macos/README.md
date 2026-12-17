@@ -35,12 +35,12 @@ The updater is optional and tied to the official GitHub repository. Source and H
 
 The build verifies the SHA-256 of Sparkle 2.11.0. Set `KOTLETTER_SPARKLE_ARCHIVE` to an absolute local path to supply the tar.xz offline. Only the nested updater helper disables library validation. KotLetter verifies its code signature and nested code before launch.
 
-Increase both the marketing version and build number for each release. Run `./build.sh`, `sh Tests/sparkle.sh` and `sh Packaging/package-update.sh .build/update-X.Y.Z` from this directory. Attach the signed ZIP and unchanged `appcast.xml` to the corresponding GitHub release before publishing it. Keep the DMG for first installs.
+Increase both the marketing version and build number for each release. Update `version` and the plain-text `changes` list in every `Resources/<language>.lproj/ReleaseNotes.json`. Run `python3 Tests/update-notes.py`, `./build.sh`, `sh Tests/sparkle.sh` and `sh Packaging/package-update.sh .build/update-X.Y.Z` from this directory. The signed feed includes every translation. Sparkle displays the one matching the language selected in KotLetter. Attach the signed ZIP and unchanged `appcast.xml` to the corresponding GitHub release before publishing it. Keep the DMG for first installs.
 
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.2-arm64.dmg
+./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.3-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

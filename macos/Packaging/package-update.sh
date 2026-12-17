@@ -19,6 +19,8 @@ build=$(plutil -extract CFBundleVersion raw "$info")
 test "$version" = "$(plutil -extract KotLetterVersion raw "$info")"
 printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 printf '%s\n' "$build" | grep -Eq '^[1-9][0-9]*$'
+base="https://github.com/VeryaskinMax/KotLetter/releases"
+descriptions=$(python3 Packaging/update-notes.py "$version" "$base/tag/v$version")
 sparkle_tools
 test "$key" = "$("$work/bin/generate_keys" --account "$sparkle_account" -p)" || {
   echo "Sparkle signing key does not match this build" >&2
@@ -26,7 +28,6 @@ test "$key" = "$("$work/bin/generate_keys" --account "$sparkle_account" -p)" || 
 }
 sign_update() { "$work/bin/sign_update" --account "$sparkle_account" "$@"; }
 name="KotLetter-$version-$(uname -m).zip"
-base="https://github.com/VeryaskinMax/KotLetter/releases"
 ditto -c -k --keepParent "$app" "$work/$name"
 signature=$(sign_update -p "$work/$name")
 sign_update --verify "$work/$name" "$signature"
@@ -42,7 +43,7 @@ cat > "$work/appcast.xml" <<XML
       <sparkle:version>$build</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<a href="$base/tag/v$version">KotLetter $version · GitHub</a>]]></description>
+$descriptions
       <enclosure url="$base/download/v$version/$name" sparkle:edSignature="$signature" length="$size" type="application/octet-stream"/>
     </item>
   </channel>

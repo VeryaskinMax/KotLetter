@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 Tests/check-localization.py
+python3 Tests/update-notes.py
 sh Tests/build-cleanup.sh
 . Packaging/build-work.sh
 start_build

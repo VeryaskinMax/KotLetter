@@ -10,6 +10,10 @@ English is the default even when macOS uses another language. The choice is save
 4. Map diagnostic strings from the Go worker in every `Worker.strings`. Preserve the original protocol keys and format placeholders. Translate only known diagnostic fields. Keep existing keys for older reports. Add a test to `Tests/LocalizationTests.swift` when introducing another dynamic message shape.
 5. Run `python3 Tests/check-localization.py` and `./Tests/release.sh` from `macos`. The build and release tests check language coverage, duplicate keys, missing and extra placeholders, and common hard-coded labels. The static check cannot judge translation quality or all dynamically constructed strings. Check new views in all languages at their minimum width.
 
+## Sparkle release notes
+
+Update `Resources/<code>.lproj/ReleaseNotes.json` for every release and language. Use the marketing version in `version`, a localized `title` without the version, one plain-text string per change in `changes`, and a localized GitHub link label in `link`. Run `python3 Tests/update-notes.py`. Packaging adds the version and release URL, escapes the text and embeds one description per language before signing. Editing the GitHub release body later does not affect these descriptions.
+
 ## Adding a language
 
 Create a new `Resources/<code>.lproj` with both translated tables. Register its code in the `AppLanguage` case list, add the native language name, and define its plural rules. Add regression tests for its dates, counts and diagnostics. The settings menu and both builds discover registered languages automatically. Keep English as the fallback.

@@ -1,4 +1,8 @@
-# KotLetter 1.2.2
+# KotLetter 1.2.3
+
+- Read release notes in the update window before downloading. When updating from 1.2.2 or later, Sparkle shows the notes in the language selected in KotLetter.
+
+## KotLetter 1.2.2
 
 - Sparkle now uses the language you selected in KotLetter for update dialogs, even when macOS uses another language. The change takes effect after you install 1.2.2.
 

@@ -1,0 +1,9 @@
+{
+  "version": "1.2.3",
+  "title": "What’s new in KotLetter",
+  "changes": [
+    "Read what changed in the update window before downloading the new version.",
+    "Release notes appear in the language selected in KotLetter."
+  ],
+  "link": "View release on GitHub"
+}
