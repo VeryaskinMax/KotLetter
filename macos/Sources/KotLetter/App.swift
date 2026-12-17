@@ -22,6 +22,13 @@ final class MailAppDelegate: NSObject, NSApplicationDelegate {
     var body: some Scene {
       Window("KotLetter", id: "mail") {
         StorageStartupView(model: model)
+          .task(id: model.storageReady) {
+            guard model.storageReady else { return }
+            while !Task.isCancelled {
+              await model.releases.check(manual: false)
+              do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+            }
+          }
           .onChange(of: model.storageReady, initial: true) {
             if model.storageReady {
               model.diagnostics.openSession(model, begin: CommandLine.arguments.contains("--measure-48h"))
@@ -52,6 +59,11 @@ final class MailAppDelegate: NSObject, NSApplicationDelegate {
         .commands {
           CommandGroup(replacing: .appInfo) {
             Button(L("aboutKotLetter")) { ReleaseInfo.showAbout() }
+            Button(L("checkForUpdates")) {
+              model.settingsTab = 0
+              model.sheet = .settings
+              Task { await model.releases.check(manual: true) }
+            }.disabled(!model.storageReady || model.sheet != nil)
           }
           CommandGroup(replacing: .appSettings) {
             Button(L("settingsLabel")) {
@@ -107,6 +119,12 @@ struct Workspace: View {
           .frame(height: 37).background(MailStyle.field, in: RoundedRectangle(cornerRadius: 9))
           .padding(.leading, 16)
         Spacer(minLength: 16)
+        if case let .available(version) = m.releases.status {
+          Link(destination: version.page) {
+            Label(version.name, systemImage: "arrow.down.circle.fill")
+          }.help(L("releaseAvailable", version.name))
+            .accessibilityLabel(L("releaseAvailable", version.name)).padding(.trailing, 16)
+        }
         Button {
           if m.prefs.profiles.contains(where: \.configured) {
             m.syncProfiles()

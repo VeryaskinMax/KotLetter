@@ -22,7 +22,7 @@ If your own OAuth registrations require client IDs, set `KOTLETTER_GOOGLE_CLIENT
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/KotLetter.app .build/KotLetter-1.1.0-arm64.dmg
+./package-dmg.sh .build/KotLetter.app .build/KotLetter-1.1.1-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

@@ -1,6 +1,12 @@
 "aFolderWithThisNameAlready" = "A folder with this name already exists.";
 "about" = "About";
 "aboutKotLetter" = "About KotLetter";
+"automaticReleaseCheck" = "Check for updates daily";
+"checkForUpdates" = "Check for Updates…";
+"checkingRelease" = "Checking GitHub for updates…";
+"releaseAvailable" = "KotLetter {0} is available. View release on GitHub ↗";
+"releaseCheckFailed" = "Couldn’t check GitHub for updates. Try again later.";
+"releaseCheckPrivacy" = "KotLetter checks GitHub without sending mail or account details. You choose when to download and install.";
 "accent.blue" = "Blue";
 "accent.green" = "Green";
 "accent.orange" = "Orange";
@@ -448,6 +454,7 @@
 "refreshFromServer" = "Refresh from Server";
 "refreshTheListOfUnconfirmedMessages" = "Refresh the list of unconfirmed messages under the profile name.";
 "regularMessage" = "Regular Message";
+"releaseCurrent" = "KotLetter {0} is up to date.";
 "remainingMessagesWillNotBeSent" = "Remaining messages will not be sent. Queued: {0}.";
 "remoteImagesAreHidden" = "Remote images are hidden";
 "remove" = "Remove ";

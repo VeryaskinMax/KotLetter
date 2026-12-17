@@ -8,6 +8,7 @@ The optional KotLetterVault service handles Keychain access on configured, signe
 
 ## Network requests
 
+- From version 1.1.1, the app checks `api.github.com/repos/VeryaskinMax/KotLetter/releases/latest` once per day by default while running, or when you request a check. GitHub sees your IP address and ordinary HTTPS request metadata. No mail, profile information, cookies or access tokens are sent. Turn off automatic checks in **Settings → General** and click **Save**. Opening a release in your browser is a separate action.
 - Connection checks, synchronization and sending contact the configured mail servers. Authentication can also involve your provider’s sign-in service.
 - Ordinary drafts and their attachments can sync to the mapped drafts folder. Mailing drafts and their recipient lists stay local. Sending a mailing delivers separate messages through your provider.
 - Remote images in messages load on request by default. An image host may learn your IP address and when you opened the message. Sender exceptions rely on addresses that can be forged.

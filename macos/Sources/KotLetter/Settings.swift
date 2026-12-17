@@ -179,6 +179,7 @@ struct GeneralPanel: View {
   @EnvironmentObject var m: MailModel
   @ViewState var interval = Preferences().checkInterval
   @ViewState var instantMail = true
+  @ViewState private var automaticUpdates = true
   @ViewState var size = 100
   @ViewState private var relatedSize = ""
   private var batchSize: Int? {
@@ -202,6 +203,29 @@ struct GeneralPanel: View {
                        symbol: { _ in "globe" }, width: 170, identifier: "app-language",
                        choose: { if let next = AppLanguage(rawValue: $0) { language = next } }) {
               ChoiceCaption(text: language.name).frame(width: 136)
+            }
+          }
+          VStack(alignment: .leading, spacing: 6) {
+            HStack {
+              Toggle(L("automaticReleaseCheck"), isOn: $automaticUpdates)
+                .modifier(HandCursor()).accessibilityIdentifier("automatic-release-checks")
+              Spacer()
+              Button(L("checkForUpdates")) {
+                Task { await m.releases.check(manual: true) }
+              }.disabled(m.releases.status == .checking)
+                .modifier(HandCursor()).accessibilityIdentifier("check-updates")
+            }
+            Text(L("releaseCheckPrivacy")).font(.caption).foregroundStyle(MailStyle.muted)
+            switch m.releases.status {
+            case .idle: EmptyView()
+            case .checking:
+              HStack { ProgressView().controlSize(.small); Text(L("checkingRelease")) }
+            case .current:
+              Text(L("releaseCurrent", ReleaseInfo.version)).foregroundStyle(MailStyle.muted)
+            case .available(let version):
+              Link(L("releaseAvailable", version.name), destination: version.page)
+            case .failed:
+              Text(L("releaseCheckFailed")).foregroundStyle(.red)
             }
           }
           Text(L("accentColor")).font(.headline)
@@ -299,6 +323,7 @@ struct GeneralPanel: View {
             prefs.list = list
             prefs.message = message
             try m.save(prefs)
+            m.releases.setAutomatic(automaticUpdates)
             language.select()
             if intervalChanged { m.schedule() }
             if instantChanged { m.notificationPreferenceChanged() }
@@ -312,6 +337,7 @@ struct GeneralPanel: View {
     }.onAppear {
       let p = m.prefs
       interval = p.checkInterval
+      automaticUpdates = m.releases.automatic
       instantMail = p.instantMail
       size = p.size
       relatedSize = String(p.relatedSize)

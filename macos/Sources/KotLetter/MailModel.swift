@@ -305,6 +305,7 @@ private struct FolderState: Decodable {
   private var timer: Timer?
   let inboxNotifications = InboxNotifications()
   let diagnostics = LocalDiagnostics()
+  let releases = ReleaseChecker()
   private var pendingInbox = Set<UUID>()
   private var checkingInboxOnly = Set<UUID>()
   private var sleeping = false

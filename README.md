@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">A native macOS mail client for multiple IMAP accounts, with local search and a separate inbox for each profile.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.1.0">Release 1.1.0</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.1.1">Release 1.1.1</a> · <a href="LICENSE">MIT</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -11,18 +11,45 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.1.0 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.0/KotLetter-1.1.0-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.0/SHA256SUMS) · [Build from source](#build-from-source)
+[Download the 1.1.1 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.1/KotLetter-1.1.1-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.1/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
-> This disk image uses a local signing certificate. It has no Apple Developer ID signature or Apple notarization. macOS may block the downloaded app. You can review the code and build your own copy with the instructions below.
+### First launch from the DMG
 
-1. Download the DMG and `SHA256SUMS` to the same directory. In that directory, verify the image with the command below. Look for `OK`.
-2. Open the image, drag KotLetter into **Applications**, then launch it from there.
-3. Go to **Settings → Mail Profiles → Add Profile**. Enter an address, review the suggested servers and follow your provider’s sign-in instructions.
-4. Click **Check Connection** to test IMAP and SMTP. Choose which folders to sync, map them to local folders, then click **Save Profile**.
+KotLetter uses a local signing certificate. Apple has not notarized this build and it has no Developer ID signature.
+
+1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
+
+   ```sh
+   grep '  KotLetter-1.1.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   ```
+
+2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
+3. If macOS cannot verify the developer, dismiss the warning. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to KotLetter. Authenticate if prompted and confirm **Open**. The option appears after a launch attempt.
+4. If macOS reports damage or malware, stop. Keep Gatekeeper enabled. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+
+### Homebrew
+
+To build locally from the release source, install the Apple Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh/). Review the [formula](https://github.com/VeryaskinMax/KotLetter/blob/main/Formula/kotletter.rb) before trusting it. The build downloads Go modules and checks the source ZIP against its SHA-256 digest.
 
 ```sh
-grep '  KotLetter-1.1.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+brew tap veryaskinmax/kotletter https://github.com/VeryaskinMax/KotLetter.git
+brew install --build-from-source veryaskinmax/kotletter/kotletter
+kotletter
 ```
+
+If Homebrew asks for trust, approve just this formula with `brew trust --formula veryaskinmax/kotletter/kotletter` and repeat the install. Quit other copies before launching. Homebrew keeps the app in its own directory. This ad hoc build uses Keychain directly, so macOS may request access again after an upgrade.
+
+### Updates
+
+From 1.1.1, KotLetter checks GitHub for a stable release once a day while running. Disable this in **Settings → General** and click **Save**, or check manually with **KotLetter → Check for Updates…**. No token is required. The app opens the release page only when you ask. It never downloads or installs an update in the background.
+
+- **DMG** — download and verify the new image, quit KotLetter and replace the app in **Applications**. On 1.1.0, get the first update from [Releases](https://github.com/VeryaskinMax/KotLetter/releases/latest).
+- **Homebrew** — quit KotLetter, run `brew update` and then `brew upgrade --build-from-source veryaskinmax/kotletter/kotletter`.
+
+### Add an account
+
+1. Go to **Settings → Mail Profiles → Add Profile**. Enter an address, review the suggested servers and follow your provider’s sign-in instructions.
+2. Click **Check Connection** to test IMAP and SMTP. Choose which folders to sync, map them to local folders, then click **Save Profile**.
 
 Presets cover Gmail, Outlook.com, Yandex Mail, Mail.ru and iCloud Mail. Choose custom IMAP/SMTP for other providers. Some services require an app password or OAuth. This build ships without Google or Microsoft OAuth client IDs. See the [build guide](macos/README.md) if your account requires OAuth.
 

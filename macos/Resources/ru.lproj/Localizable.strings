@@ -38,6 +38,7 @@
 "attachmentUnavailable" = "Вложение недоступно.";
 "attachments" = "Вложения   ";
 "attachmentsLabel" = "Вложения";
+"automaticReleaseCheck" = "Ежедневно проверять обновления";
 "availableLabels" = "Доступные метки";
 "back" = "Назад";
 "backToMessage" = "К письму";
@@ -53,6 +54,7 @@
 "checkConnection" = "Проверить подключение";
 "checkDeliveryWithoutResending" = "Проверить отправку без повторной отправки письма";
 "checkForNewMailEvery" = "Проверять новые письма раз в";
+"checkForUpdates" = "Проверить обновления…";
 "checkInterval" = "Интервал проверки";
 "checkMailDatabases" = "Проверить базы писем";
 "checkServer" = "Проверить на сервере";
@@ -68,6 +70,7 @@
 "checkingDatabases" = "Проверяем базы…";
 "checkingMail" = "Проверка почты…";
 "checkingMailStorage" = "Проверяем хранилище почты…";
+"checkingRelease" = "Проверяем обновления на GitHub…";
 "checkingRules" = "Проверяем правила…";
 "choose" = "Выбрать…";
 "chooseADestinationOutsideTheFolders" = "Выберите папку вне удаляемого поддерева.";
@@ -448,6 +451,10 @@
 "refreshFromServer" = "Обновить список с сервера";
 "refreshTheListOfUnconfirmedMessages" = "Обновите список неподтверждённых отправок под названием профиля.";
 "regularMessage" = "Простое письмо";
+"releaseAvailable" = "Доступен KotLetter {0}. Открыть релиз на GitHub ↗";
+"releaseCheckFailed" = "Не удалось проверить обновления на GitHub. Попробуйте позже.";
+"releaseCheckPrivacy" = "При проверке KotLetter не передаёт GitHub письма и данные профилей. Вы сами выбираете, когда скачать и установить обновление.";
+"releaseCurrent" = "У вас актуальная версия KotLetter {0}.";
 "remainingMessagesWillNotBeSent" = "Оставшиеся письма не будут отправлены. В очереди — {0}.";
 "remoteImagesAreHidden" = "Внешние изображения скрыты";
 "remove" = "Убрать ";

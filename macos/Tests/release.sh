@@ -10,7 +10,7 @@ export GOCACHE="$PWD/.build/cache/go"
 Tests/ui-build.sh
 worker="$PWD/.build/KotLetterUITests.app/Contents/MacOS"
 cp "$worker/fixture.test" "$worker/kotletter-mail" "$out/"
-for suite in ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests PendingSentTests MailingTests InboxNotificationTests FolderPriority; do
+for suite in GitHubReleaseTests ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests PendingSentTests MailingTests InboxNotificationTests FolderPriority; do
   swiftc -D UI_TEST_HOST -parse-as-library -swift-version 5 -whole-module-optimization -Onone \
     -target "$(uname -m)-apple-macos14.0" -module-cache-path "$PWD/.build/cache/swift" \
     Sources/KotLetter/*.swift "Tests/$suite.swift" -o "$out/$suite"
