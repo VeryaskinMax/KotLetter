@@ -127,15 +127,17 @@ import AppKit
     let beforeManual = accounts.map(calls)
     precondition(accounts.allSatisfy { m.statuses.sidebarText($0.id) == nil })
     m.syncProfiles()
-    try await wait("manual full check") { m.busy.isEmpty && calls(instant) == "fiff" }
-    precondition(accounts.map(calls) == beforeManual.map { $0 + "f" })
+    try await wait("manual full check") { m.busy.isEmpty && calls(instant) == "fifm" }
+    precondition(accounts.map(calls) == beforeManual.map { $0 + "m" })
     precondition(accounts.allSatisfy { m.statuses.sidebarText($0.id)?.contains(L("checkedAt")) == true })
     print("PASS periodic reconciliation and manual action both check all folders")
 
     m.sync(instant, scheduled: true, inboxOnly: true, source: .inboxChange)
     m.syncProfiles()
-    try await wait("manual request during INBOX refresh") { m.busy.isEmpty && calls(instant) == "fiffif" }
+    try await wait("manual request during INBOX refresh") { m.busy.isEmpty && calls(instant) == "fifmim" }
     precondition(m.statuses.sidebarText(instant.id)?.contains(L("checkedAt")) == true)
+    m.sync(instant)
+    try await wait("manual profile retries skipped UIDs") { m.busy.isEmpty && calls(instant) == "fifmimm" }
     var edited = instant
     edited.name = "Основная почта"
     m.sync(instant)

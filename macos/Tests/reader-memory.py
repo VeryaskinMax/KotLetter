@@ -53,7 +53,7 @@ def compare(worker, root, name, full, compact):
 
 
 def measure(worker, root):
-    fixture = Path(__file__).resolve().parents[1] / ".build/KotLetterUITests.app/Contents/MacOS/kotletter-mail"
+    fixture = Path(__file__).resolve().parents[1] / ".build/products.noindex/KotLetterUITests.app/Contents/MacOS/kotletter-mail"
     ready, _ = run(fixture, root, action="readerFixture")
     assert ready
     ids = []

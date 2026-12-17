@@ -10,9 +10,10 @@ enum MailStyle {
   }
   enum CountUnit: String { case message, email }
 
-  static func count(_ n: Int, _ unit: CountUnit) -> String {
+  static func count(_ n: Int, _ unit: CountUnit, grouped: Bool = false) -> String {
     let suffix = AppLanguage.current.plural(n)
-    return String(n) + " " + L(unit.rawValue + "." + suffix)
+    let number = grouped ? n.formatted(.number.locale(AppLanguage.current.locale)) : String(n)
+    return number + " " + L(unit.rawValue + "." + suffix)
   }
   static func adaptive(_ light: Int, _ dark: Int) -> Color {
     Color(

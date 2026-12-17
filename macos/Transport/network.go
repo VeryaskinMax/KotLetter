@@ -411,7 +411,25 @@ func (c *mailbox) messageCount(name string) (int, error) {
 	if e != nil {
 		return 0, atStage(e, "folders", "STATUS", name, nil)
 	}
+	if b == nil {
+		return 0, atStage(io.ErrUnexpectedEOF, "folders", "STATUS", name, nil)
+	}
+	if _, reported := b.Items[imap.StatusMessages]; !reported {
+		return 0, atStage(errors.New("missing STATUS MESSAGES"), "folders", "STATUS", name, nil)
+	}
 	return int(b.Messages), nil
+}
+
+// Counted distinguishes a real zero from a rejected STATUS. Always report the
+// remote name: several server folders may share one local destination.
+func reportFolderCounts(list []folder, count func(string) (int, error), report func(progress)) {
+	for _, f := range list {
+		if !f.Selectable {
+			continue
+		}
+		n, err := count(f.Remote)
+		report(progress{Folder: f.Remote, Total: n, Counted: err == nil})
+	}
 }
 
 type snapshot struct {
@@ -567,8 +585,14 @@ func (c *mailbox) fetch(id uint32) (io.Reader, int64, error) {
 	return m.body, m.stamp, err
 }
 func (c *mailbox) fetchBodies(ids []uint32) (map[uint32]fetchedMessage, error) {
+	if c.State() != imap.SelectedState {
+		return nil, client.ErrNoMailboxSelected
+	}
+	start := time.Now()
+	var name string
 	if box := c.Mailbox(); box != nil {
-		defer c.timings.add("UID_FETCH", box.Name, time.Now())
+		name = box.Name
+		defer c.timings.add("UID_FETCH", name, start)
 	}
 	if c.wire != nil {
 		c.wire.active.Store(true)
@@ -579,8 +603,16 @@ func (c *mailbox) fetchBodies(ids []uint32) (map[uint32]fetchedMessage, error) {
 	section := &imap.BodySectionName{Peek: true}
 	ch := make(chan *imap.Message, 4)
 	done := make(chan error, 1)
+	// UidFetch discards the tagged status. Only a completed NO on a live
+	// selected session can be isolated from the rest of the download.
 	go func() {
-		done <- c.UidFetch(set, []imap.FetchItem{imap.FetchUid, imap.FetchInternalDate, section.FetchItem()}, ch)
+		defer close(ch)
+		cmd := &commands.Fetch{SeqSet: set, Items: []imap.FetchItem{imap.FetchUid, imap.FetchInternalDate, section.FetchItem()}}
+		status, err := c.Execute(&commands.Uid{Cmd: cmd}, &responses.Fetch{Messages: ch, SeqSet: set, Uid: true})
+		if err == nil {
+			err = status.Err()
+		}
+		done <- c.sessionError(atStage(err, "fetch", "UID_FETCH", name, status), "command", start)
 	}()
 	bodies := make(map[uint32]fetchedMessage, len(ids))
 	for m := range ch {

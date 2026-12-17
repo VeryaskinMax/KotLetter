@@ -4,11 +4,13 @@ import SwiftUI
 @main struct UIHost: App {
   @NSApplicationDelegateAdaptor(MailAppDelegate.self) private var appDelegate
   @StateObject private var model: MailModel
+  private let fixtureRoot: URL
   init() {
     // Existing accessibility scenarios use Russian labels. Pass -KotLetterLanguage en for English.
     UserDefaults.standard.register(defaults: ["KotLetterLanguage": "ru"])
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "KotLetter-UI-" + UUID().uuidString)
+    fixtureRoot = root
     var secrets: [UUID: Credentials] = [:]
     let model = MailModel(
       paths: Locations(root: root, attachments: root.appendingPathComponent("attachments")),
@@ -144,6 +146,9 @@ import SwiftUI
             .accessibilityIdentifier("test-drag-file")
         }
       }.frame(minWidth: 950, minHeight: 620)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+          try? FileManager.default.removeItem(at: fixtureRoot)
+        }
         .task {
           if CommandLine.arguments.contains("--sidebar-fixture") {
             do {

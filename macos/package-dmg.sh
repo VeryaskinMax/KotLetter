@@ -47,12 +47,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-swift -module-cache-path "$src/.build/cache/swift" "$src/Packaging/Background.swift" "$version" "$work"
+swift -module-cache-path "$work/swift-cache" "$src/Packaging/Background.swift" "$version" "$work"
 tiffutil -cathidpicheck "$work/paper-1.tiff" "$work/paper-2.tiff" -out "$work/paper.tiff"
 mb=$(du -sm "$app" | cut -f 1)
 hdiutil create -size "$((mb + 64))m" -fs HFS+ -volname KotLetter "$work/writable.dmg"
 hdiutil attach -nobrowse -noautoopen -mountpoint "$volume" "$work/writable.dmg"
 mounted=yes
+touch "$volume/.metadata_never_index"
 mkdir "$volume/.background"
 cp "$work/paper.tiff" "$volume/.background/"
 ditto --noqtn "$app" "$volume/KotLetter.app"

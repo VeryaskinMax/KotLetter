@@ -30,6 +30,34 @@ function typeField(id,text) {
     if (text) events.keystroke(text); else events.keyCode(51);
 }
 function assertText(text) { waitFor(() => textWith(text), text); }
+// System Events resolves a reference again on each read. SwiftUI can replace a
+// progress label between those reads. Fetch its identifier and value together.
+ObjC.import("ApplicationServices");
+ObjC.import("AppKit");
+const testHost = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("ru.kotletter.ui-tests").firstObject;
+const testAX = $.AXUIElementCreateApplication(testHost.processIdentifier);
+function liveValues(prefix) {
+    const windows = Ref(), values = {};
+    if ($.AXUIElementCopyAttributeValue(testAX, $("AXWindows"), windows) !== 0) throw new Error("AXWindows");
+    const queue = [ObjC.castRefToObject(windows[0]).objectAtIndex(0)];
+    const keys = $(["AXIdentifier", "AXValue", "AXChildren"]);
+    for (let i = 0; i < queue.length; i++) {
+        const result = Ref();
+        if ($.AXUIElementCopyMultipleAttributeValues(queue[i], keys, 0, result) !== 0) continue;
+        const attrs = ObjC.castRefToObject(result[0]);
+        const id = attrs.objectAtIndex(0), value = attrs.objectAtIndex(1), children = attrs.objectAtIndex(2);
+        if ($.CFGetTypeID(id) === $.CFStringGetTypeID() && ObjC.unwrap(id).startsWith(prefix)) {
+            values[ObjC.unwrap(id)] = $.CFGetTypeID(value) === $.CFStringGetTypeID() ? ObjC.unwrap(value) : "";
+        }
+        if ($.CFGetTypeID(children) === $.CFArrayGetTypeID()) {
+            for (let j = 0; j < children.count; j++) queue.push(children.objectAtIndex(j));
+        }
+    }
+    return values;
+}
+function syncStatuses() {
+    return Object.values(liveValues("sync-status-"));
+}
 ObjC.import("CoreGraphics");
 function mouse(type, x, y) {
     const event = $.CGEventCreateMouseEvent(null, type, $.CGPointMake(x,y), 0);
@@ -57,17 +85,19 @@ function inspectReader() {
         events.keyCode(53);
     }
     console.log("PASS right-click menus match Trash, Spam and Inbox");
-    const letter = waitFor(() => elements().find(e => String(attr(e,"AXIdentifier")).startsWith("letter-")), "тестовое письмо");
+    // threadFixture inserts three messages in Inbox. The reply is in Sent.
+    assertText("1–3 из 3");
+    const letter = waitFor(() => elements().find(e => /^letter--?\d+$/.test(attr(e,"AXIdentifier"))), "тестовое письмо");
     const id = attr(letter,"AXIdentifier"), suffix = id.slice("letter-".length);
     const pt = center(id), outside = center("folder-Отправленные");
     mouse(5,...outside); mouse(5,...pt);
-    waitFor(() => findID("test-pointer").value()==="Курсор-рука", "курсор на середине строки");
+    waitFor(() => liveValues("test-pointer")["test-pointer"]==="Курсор-рука", "курсор на середине строки");
     console.log("PASS pointing hand over the message row");
     click("important-"+suffix);
     waitFor(() => attr(findID("important-"+suffix),"AXValue")==="Да", "отметка Важное");
     click("important-only"); assertText("1–1 из 1");
     waitFor(() => findID(id), "осталось отмеченное письмо");
-    click("important-only"); assertText("1–4 из 4");
+    click("important-only"); assertText("1–3 из 3");
     mouse(5,...outside); mouse(5,...center(id));
     click("tag-"+suffix);
     assertText("Метки письма"); click("cancel-labels");
@@ -75,7 +105,7 @@ function inspectReader() {
     for (const control of ["reply-", "forward-"]) {
         mouse(5,...outside); mouse(5,...center(control+suffix));
         waitFor(() => {
-            if (findID("test-pointer").value()==="Курсор-рука") return true;
+            if (liveValues("test-pointer")["test-pointer"]==="Курсор-рука") return true;
             mouse(5,...outside); mouse(5,...center(control+suffix));
             return false;
         }, "курсор на " + control);
@@ -169,11 +199,12 @@ click("all-folders");
 if (Number(findID("all-folders").value()) !== 0) throw new Error("Общее снятие выбора");
 click("all-folders"); click("confirm-folders");
 console.log("PASS folder wizard: containers, default and bulk selection, confirm");
-assertText("По выбранным папкам"); assertText("1–5 из 5");
-waitFor(() => !elements().some(e => String(attr(e,"AXIdentifier")).startsWith("sync-status-")), "первичная загрузка завершена, статус скрыт");
+waitFor(() => syncStatuses().some(s => s.includes("По выбранным папкам")), "По выбранным папкам");
+assertText("1–5 из 5");
+waitFor(() => syncStatuses().length === 0, "первичная загрузка завершена, статус скрыт");
 console.log("PASS first import progress disappears on completion");
 click("sync");
-waitFor(() => elements().some(e => e.role()==="AXStaticText" && /^Проверено в .+\nВсе письма загружены$/.test(String(e.value()))), "две строки итогового статуса");
+waitFor(() => syncStatuses().some(s => /^Проверено в .+\nВсе письма загружены$/.test(s)), "две строки итогового статуса");
 const row = waitFor(() => elements().find(e => e.role() === "AXButton" && String(attr(e,"AXIdentifier")).startsWith("letter-")), "строка письма");
 const id = attr(row,"AXIdentifier");
 if (attr(row,"AXValue") !== "Непрочитано") throw new Error("Missing unread status");
@@ -266,7 +297,7 @@ waitFor(() => {
 }, "дочерняя папка расположена после Входящих и до следующей системной папки");
 console.log("PASS folder drag into Inbox updates hierarchy");
 click("folder-Черновики"); click("draft-new");
-click("compose-submit"); click("action-button-1");
+click("compose-submit"); click("confirm-send");
 waitFor(()=>!findID("compose-submit"), "закрытие редактора после отправки");
 click("folder-Отправленные"); assertText("1–1 из 1");
 click("folder-Черновики");
@@ -278,11 +309,12 @@ assertText("Укажите хотя бы одного получателя"); as
 typeField("compose-to","invalid");
 click("compose-submit"); assertText("Введите полный адрес");
 const fileStart=center("test-drag-file");
-const editor=waitFor(()=>elements().find(e=>e.role()==="AXTextArea"),"поле редактора");
+const editor=waitFor(()=>elements().find(e=>e.role()==="AXTextArea" && attr(e,"AXDescription")==="Текст письма"),"поле редактора");
 const pos=editor.position(), dim=editor.size(), fileEnd=[pos[0]+dim[0]/2,pos[1]+Math.min(20,dim[1]/2)];
 mouse(5,...fileStart); mouse(1,...fileStart); delay(.20);
 for(let i=1;i<=24;i++){mouse(6,fileStart[0]+(fileEnd[0]-fileStart[0])*i/24,fileStart[1]+(fileEnd[1]-fileStart[1])*i/24);delay(.025)}
-mouse(2,...fileEnd); assertText("пример.txt");
+mouse(2,...fileEnd);
+waitFor(() => findID("compose-preview-пример.txt") && findID("compose-remove-пример.txt"), "вложение пример.txt");
 console.log("PASS empty fields, invalid To, dragging a file into the editor");
 
 }
@@ -330,7 +362,7 @@ function inspectTestFolder() {
 function inspectConnection() {
     click("sync");
     waitFor(() => {
-        const states = elements().filter(e => String(attr(e,"AXIdentifier")).startsWith("sync-status-")).map(e => String(e.value()));
+        const states = syncStatuses();
         return states.length === 2 && states.some(s => s.includes("соединение")) && states.some(s => s.includes("Проверено в"));
     }, "независимые результаты двух профилей");
     console.log("PASS independent sync after a profile failure");
@@ -375,10 +407,15 @@ function inspectPause() {
     mouse(2,x+55,y);
     waitFor(() => center("sidebar-divider")[0] > x+40, "ширина панели изменилась");
     click("sync");
-    waitFor(() => String(findID("sync-status-"+id).value()).includes("4 из 20"), "прогресс активного профиля");
+    // The manual result is visible for three seconds. Check it while the first
+    // profile is still busy, before interacting with its pause controls.
+    waitFor(() => {
+        const states = liveValues("sync-status-");
+        return String(states["sync-status-"+second]).includes("Проверено в") &&
+            String(states["sync-status-"+id]).includes("4 из 20");
+    }, "второй профиль завершил проверку, пока первый загружает 4 из 20");
     click("pause-sync-"+id);
     waitFor(() => findID("resume-sync-"+id).enabled() && !findID("sync-status-"+id),"процесс остановлен");
-    waitFor(() => String(findID("sync-status-"+second).value()).includes("Проверено в"),"второй профиль завершил проверку");
     click("settings");click("settings-tab-1");waitFor(() => findID("settings-folders-"+id).enabled(),"профиль доступен для редактирования");click("done-settings");
     click("sync");
     if (findID("pause-sync-"+id)) throw new Error("Пауза сброшена общей синхронизацией");

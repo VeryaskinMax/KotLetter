@@ -32,6 +32,16 @@ func run(r request, report func(progress)) (_ any, returnedErr error) {
 			icon = []byte{}
 		}
 		return icon, nil
+	case "serverFolderCounts":
+		// The profile may not exist yet. This connection never opens a local
+		// store or selects a mailbox and is disposable when the sheet closes.
+		c, err := imapLogin(r)
+		if err != nil {
+			return nil, err
+		}
+		defer c.Logout()
+		reportFolderCounts(r.Folders, c.messageCount, report)
+		return true, nil
 	case "imap", "checkFolders":
 		c, e := imapLogin(r)
 		if e != nil {
@@ -214,6 +224,8 @@ func run(r request, report func(progress)) (_ any, returnedErr error) {
 		return s.read(r.ID)
 	case "folders":
 		return s.folders()
+	case "folderSettings":
+		return s.folderSettings()
 	case "labelCounts":
 		return s.labelCounts()
 	case "tags":
@@ -395,7 +407,7 @@ func main() {
 		enc.Encode(map[string]any{"error": "Неверный запрос."})
 		return
 	}
-	if r.Action == "sync" || r.Action == "watchInbox" {
+	if r.Action == "sync" || r.Action == "watchInbox" || r.Action == "serverFolderCounts" {
 		go func() { io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
 	}
 	value, e := run(r, func(p progress) { enc.Encode(progressResponse(p)) })

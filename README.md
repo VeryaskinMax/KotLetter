@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">A native macOS mail client for multiple IMAP accounts, with local search and a separate inbox for each profile.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.1.1">Release 1.1.1</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.0">Release 1.2.0</a> · <a href="LICENSE">MIT</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -11,7 +11,7 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.1.1 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.1/KotLetter-1.1.1-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.1/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
+[Download the 1.2.0 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.0/KotLetter-1.2.0-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.0/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
 ### First launch from the DMG
 
@@ -20,7 +20,7 @@ KotLetter uses a local signing certificate. Apple has not notarized this build a
 1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
 
    ```sh
-   grep '  KotLetter-1.1.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.2.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
@@ -53,11 +53,33 @@ From 1.1.1, KotLetter checks GitHub for a stable release once a day while runnin
 
 Presets cover Gmail, Outlook.com, Yandex Mail, Mail.ru and iCloud Mail. Choose custom IMAP/SMTP for other providers. Some services require an app password or OAuth. This build ships without Google or Microsoft OAuth client IDs. See the [build guide](macos/README.md) if your account requires OAuth.
 
+### Choose folders before the first sync
+
+The **Emails** column shows each folder’s count on the server. Select or clear folders to see the total change immediately. A dash means the server did not provide a count. If only some counts are known, the total shows a lower bound. A message with several Gmail labels can count towards more than one folder.
+
+![Five of seven folders selected for sync, with 1,772 emails in total](docs/screenshots/folders-en.png)
+
+## Search downloaded mail
+
+Press **⌘ K** and type a name, address or phrase. KotLetter checks the sender, To and Cc fields, subject and message text on your Mac. You can search offline. Messages that have yet to download will appear in searches after they sync.
+
+| Scope | Where KotLetter looks |
+| --- | --- |
+| **Entire profile** (default) | All local folders of the active account, including subfolders, Drafts, Spam and Trash. |
+| **Current folder** | Just the open folder. In Unread or a label, the first menu option searches that view. |
+| **All profiles** | Downloaded mail across accounts, including paused profiles. Each result shows the profile and folder. |
+
+For example, search for **Atlas** and choose **All profiles** next to the query to find both a work project and a personal invitation. Opening a result activates its account and keeps the results visible. A draft opens in the editor.
+
+![Six results for Atlas across North Studio and Personal, with the selected message open](docs/screenshots/search-en.png)
+
+Switching scope keeps your query and clears the selection. Choose one profile or folder for bulk actions. Clear the query to return to the regular list.
+
 ## Reading and organizing mail
 
 - **Profiles.** Drag a profile name to reorder the sidebar. Collapse a profile and click its unread counter to see unread messages across its folders. Drafts, Spam and Trash do not contribute to the Dock badge.
 - **Conversations.** Expand a thread in the list, open a particular reply or select the whole conversation, including your own replies. Other messages from the same sender appear below the reader and load in batches as you scroll.
-- **Search and layout.** Press **⌘ K** to search the current folder. Search results stay in the list while you read or write. Drag either divider to resize the panels. Closing the reader gives the list more space for senders, subjects and previews.
+- **Layout.** Drag either divider to resize the panels. Close the reader to give the list more space for senders, subjects and previews.
 - **Rules and labels.** Flag messages, give them colored labels or move a selection. When you create a sender rule during a move, you can also apply it to existing mail and follow the progress. Scope folder changes separately for each account.
 
 ![Full-width inbox with thread counts, flagged messages and labels](docs/screenshots/list-en.png)
@@ -77,6 +99,10 @@ Choose **Compose** to write a single message or start a mailing. The current pro
 | Check results | Pause or resume a mailing and review individual sending results. A successful SMTP submission does not confirm the recipient read the message. Mailing drafts and recipient lists stay on the Mac. |
 
 ## Sync and privacy
+
+Reorder folders and edit local folders during sync. Server changes wait in the profile’s queue until the current sync finishes.
+
+If the server rejects an individual message with `NO [UNAVAILABLE]`, KotLetter continues with the rest and excludes that message from sync progress. Start a manual sync to retry it.
 
 KotLetter uses IMAP IDLE for inbox changes where supported, with periodic checks and reconnection after interruptions. Each account syncs independently. Read status, message moves and deletions can affect other devices. Check each profile’s folder settings before making bulk changes.
 
@@ -103,10 +129,10 @@ Install Apple Command Line Tools with the macOS SDK, Go 1.26.1 and Python 3.10 o
 git clone https://github.com/VeryaskinMax/KotLetter.git
 cd KotLetter/macos
 ./build.sh
-sh Packaging/sign-app.sh verify .build/KotLetter.app
+sh Packaging/sign-app.sh verify .build/products.noindex/KotLetter.app
 ```
 
-Quit any running copy before using `open .build/KotLetter.app`. Two copies under the same macOS user can share a mail store. Use a separate macOS account for manual testing.
+Quit any running copy before using `open .build/products.noindex/KotLetter.app`. Two copies under the same macOS user can share a mail store. Use a separate macOS account for manual testing.
 
 Run `./Tests/release.sh` from `macos/` for localization checks, Go tests with the race detector, and Swift regression tests using isolated fixtures. The [build guide](macos/README.md) covers signing and packaging.
 

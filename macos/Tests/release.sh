@@ -3,16 +3,18 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 Tests/check-localization.py
-out="$PWD/.build/release-tests"
-mkdir -p "$out" "$PWD/.build/cache/swift" "$PWD/.build/cache/go"
-export GOCACHE="$PWD/.build/cache/go"
+sh Tests/build-cleanup.sh
+. Packaging/build-work.sh
+start_build
+out="$work/release-tests"
+mkdir -p "$out"
 (cd Transport && go vet ./... && go test -count=1 -race -v ./...)
-Tests/ui-build.sh
-worker="$PWD/.build/KotLetterUITests.app/Contents/MacOS"
+. Tests/ui-app.sh
+worker="$app/Contents/MacOS"
 cp "$worker/fixture.test" "$worker/kotletter-mail" "$out/"
-for suite in GitHubReleaseTests ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests PendingSentTests MailingTests InboxNotificationTests FolderPriority; do
+for suite in GitHubReleaseTests ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests PendingSentTests MailingTests InboxNotificationTests FolderPriority SearchTests; do
   swiftc -D UI_TEST_HOST -parse-as-library -swift-version 5 -whole-module-optimization -Onone \
-    -target "$(uname -m)-apple-macos14.0" -module-cache-path "$PWD/.build/cache/swift" \
+    -target "$(uname -m)-apple-macos14.0" -module-cache-path "$work/swift-cache" \
     Sources/KotLetter/*.swift "Tests/$suite.swift" -o "$out/$suite"
   "$out/$suite"
 done

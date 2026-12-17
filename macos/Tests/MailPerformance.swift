@@ -57,6 +57,7 @@ import AppKit
     let changed = Draft(to: "a@test.test", subject: "other 2", html: "<img src='data:image/png;base64,\(payload)'>")
     try m.composer.save(changed, to: url)
     try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+    m.setSearchScope(.folder)
     m.query = "OTHER"
     await m.reloadDrafts(p)
     precondition(m.drafts.map(\.id) == ["2"])
@@ -65,6 +66,7 @@ import AppKit
     m.refreshDraftFiles(p)
     precondition(m.sidebarCount(p.id, "Черновики") == 29)
     m.query = ""
+    m.setSearchScope(.profile)
     await m.reloadDrafts(p)
     precondition(m.drafts.count == 29 && m.checkedDrafts.isEmpty)
     m.selected = other.id

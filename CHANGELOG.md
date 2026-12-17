@@ -1,4 +1,11 @@
-# KotLetter 1.1.1
+# KotLetter 1.2.0
+
+- Press **⌘ K** to search downloaded mail across the active profile by default. Switch to the current folder or all profiles without retyping your query. Cross-profile results show the account and folder and open in the right account.
+- See server message counts and a live total for the folders selected for sync.
+- Reorder and edit local folders while syncing. Server changes run in order once the profile finishes syncing.
+- An isolated IMAP `NO [UNAVAILABLE]` no longer blocks the rest of the import. Progress excludes skipped messages. A manual sync retries them.
+
+## KotLetter 1.1.1
 
 - Check for stable releases from the KotLetter menu or enable daily GitHub checks in General settings (on by default). Downloads and installation stay manual. No access token is required.
 - Install from a checksum-pinned source archive using the project's Homebrew formula.

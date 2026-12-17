@@ -49,14 +49,16 @@ func (s *store) cachedIDs(name string, hint checkpoint) []uint32 {
 	if hint.Count == 0 {
 		var empty bool
 		if hint.Digest == uidDigest(nil) && s.QueryRow(
-			"SELECT NOT EXISTS(SELECT 1 FROM messages WHERE remote=? AND valid=?)", name, hint.Valid).Scan(&empty) == nil && empty {
+			`SELECT NOT EXISTS(SELECT 1 FROM messages WHERE remote=?1 AND valid=?2)
+            AND NOT EXISTS(SELECT 1 FROM skipped_fetch WHERE remote=?1 AND valid=?2)`, name, hint.Valid).Scan(&empty) == nil && empty {
 			return []uint32{}
 		}
 		return nil
 	}
 	var data []byte
 	err := s.QueryRow(`SELECT group_concat(uid) FROM
- (SELECT uid FROM messages WHERE remote=? AND valid=? ORDER BY uid)`, name, hint.Valid).Scan(&data)
+ (SELECT uid FROM messages WHERE remote=?1 AND valid=?2
+  UNION ALL SELECT uid FROM skipped_fetch WHERE remote=?1 AND valid=?2 ORDER BY uid)`, name, hint.Valid).Scan(&data)
 	if err != nil || uidDigest(data) != hint.Digest {
 		return nil
 	}

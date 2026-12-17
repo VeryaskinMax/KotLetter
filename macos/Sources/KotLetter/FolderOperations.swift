@@ -122,10 +122,17 @@ extension MailModel {
     }
     return p
   }
+  // Only synchronous changes to preferences can share a profile with a sync
+  // worker. A local edit must never release the worker's reservation.
+  private func needsFolderQueue(_ input: Profile, server: (Profile) throws -> Bool) throws -> Bool {
+    guard syncWorkers[input.id] != nil else { return true }
+    return try server(currentFolderProfile(input))
+  }
   func addFolder(_ input: Profile, name value: String, parent: String?) async throws {
     let name = try folderName(value)
-    await acquireFolderEdit(input.id)
-    defer { finishProfileOperation(input.id) }
+    let queued = try needsFolderQueue(input) { $0.mirrorFolderOperations == true }
+    if queued { await acquireFolderEdit(input.id) }
+    defer { if queued { finishProfileOperation(input.id) } }
     let p = try currentFolderProfile(input)
     if let parent, !folderTree(p).paths.contains(parent) { throw Failure(L("theParentFolderIsNoLonger")) }
     var path = parent.map { $0 + "/" + name } ?? name
@@ -144,15 +151,19 @@ extension MailModel {
     }
     next.removedFolders?.removeAll { $0 == path }
     try replace(next)
-    await loadFolders(next)
+    if p.mirrorFolderOperations == true { await loadFolders(next) }
   }
   func renameFolder(_ input: Profile, path: String, to value: String) async throws {
     let name = try folderName(value)
-    await acquireFolderEdit(input.id)
-    defer { finishProfileOperation(input.id) }
+    func needsServer(_ p: Profile) -> Bool {
+      p.mirrorFolderOperations == true && !systemFolders.contains(path) && !(p.localFolderIDs ?? []).contains(path)
+    }
+    let queued = try needsFolderQueue(input, server: needsServer)
+    if queued { await acquireFolderEdit(input.id) }
+    defer { if queued { finishProfileOperation(input.id) } }
     let p = try currentFolderProfile(input)
     guard folderTree(p).paths.contains(path) else { throw Failure(L("thisFolderIsNoLongerAvailable")) }
-    if p.mirrorFolderOperations == true && !systemFolders.contains(path) && !(p.localFolderIDs ?? []).contains(path) {
+    if needsServer(p) {
       var r = try await network("renameFolder", p); r.folder = path; r.name = name
       let _: Bool = try await call(r, Bool.self)
       await loadFolders(p)
@@ -162,20 +173,26 @@ extension MailModel {
     try replace(next)
   }
   func placeFolder(_ input: Profile, path: String, relativeTo target: String, inside: Bool, after: Bool) async throws {
-    await acquireFolderEdit(input.id)
-    defer { finishProfileOperation(input.id) }
+    func placement(_ p: Profile) throws -> (layout: [String: FolderPlacement], needsServer: Bool) {
+      let tree = folderTree(p)
+      guard let layout = tree.placing(path, relativeTo: target, inside: inside, after: after, layout: p.folderLayout ?? [:])
+      else { throw Failure(L("theFolderStructureHasChangedChoose")) }
+      let changedParent = tree.parents[path] != layout[path]?.parent
+      return (layout, changedParent && p.mirrorFolderOperations == true && !(p.localFolderIDs ?? []).contains(path))
+    }
+    let queued = try needsFolderQueue(input) { try placement($0).needsServer }
+    if queued { await acquireFolderEdit(input.id) }
+    defer { if queued { finishProfileOperation(input.id) } }
+    // A local reorder may have changed the destination while we waited.
     let p = try currentFolderProfile(input)
-    let tree = folderTree(p)
-    guard let layout = tree.placing(path, relativeTo: target, inside: inside, after: after, layout: p.folderLayout ?? [:])
-    else { throw Failure(L("theFolderStructureHasChangedChoose")) }
-    let parent = layout[path]?.parent
-    if tree.parents[path] != parent && p.mirrorFolderOperations == true && !(p.localFolderIDs ?? []).contains(path) {
-      var r = try await network("reparentFolder", p); r.folder = path; r.target = parent ?? ""
+    let edit = try placement(p)
+    if edit.needsServer {
+      var r = try await network("reparentFolder", p); r.folder = path; r.target = edit.layout[path]?.parent ?? ""
       let _: Bool = try await call(r, Bool.self)
       await loadFolders(p)
     }
     var next = prefs.profiles.first(where: { $0.id == p.id }) ?? p
-    next.folderLayout = layout
+    next.folderLayout = edit.layout
     try replace(next)
   }
   func removeFolder(_ input: Profile, prompt: FolderRemovalPrompt, target: String) async throws {

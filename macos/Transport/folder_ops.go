@@ -232,7 +232,7 @@ func (s *store) reconcileFolderChange(c folderServer) error {
 			}
 		}
 		for from, to := range renames {
-			for _, table := range []string{"folders", "messages", "move_scan", "inventory"} {
+			for _, table := range []string{"folders", "messages", "move_scan", "inventory", "skipped_fetch"} {
 				if _, err := tx.Exec("UPDATE "+table+" SET remote=? WHERE remote=?", to, from); err != nil {
 					return err
 				}
@@ -284,7 +284,7 @@ func (s *store) finishFolders(r request, remote bool) error {
 		}
 		if remote {
 			for _, box := range r.Folders {
-				for _, table := range []string{"messages", "inventory", "move_scan", "folders"} {
+				for _, table := range []string{"messages", "inventory", "move_scan", "skipped_fetch", "folders"} {
 					if _, err := tx.Exec("DELETE FROM "+table+" WHERE remote=?", box.Remote); err != nil {
 						return err
 					}

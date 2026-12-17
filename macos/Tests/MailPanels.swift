@@ -1,4 +1,6 @@
 // Run with the isolated --scroll-fixture --inspect-pointer UI host.
+// For --mailing, also pass --sender-fixture to the host. An unconfigured
+// account opens folder setup after delivery, replacing the mailing report.
 import AppKit
 import ApplicationServices
 
@@ -34,7 +36,7 @@ func wait(_ label: String, _ check: () -> Bool) {
 func press(_ id: String) {
   guard let e = control(id), AXUIElementPerformAction(e,kAXPressAction as CFString) == .success else { fail(id) }
 }
-func composeNew(_ choice: String = "Простое письмо") {
+func composeNew(_ choice: String = "regular") {
   press("compose-new")
   wait("меню нового письма") { control("choice-" + choice) != nil }
   press("choice-" + choice)
@@ -99,6 +101,95 @@ if !Set(CommandLine.arguments).isDisjoint(with: ["--compose-extras", "--mailing-
     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   }
+}
+// Start the host with --mapping-fixture, optionally -KotLetterLanguage en.
+if CommandLine.arguments.contains("--folder-counts") {
+  let english = CommandLine.arguments.contains("--english")
+  func value(_ id: String) -> String { control(id).map { string($0, kAXValueAttribute) } ?? "" }
+  func summary(_ ru: String, _ en: String) {
+    wait("итог " + ru) { value("folder-count-summary") == (english ? en : ru) }
+  }
+  func canSave() -> Bool {
+    control("confirm-folders").map { attr($0,kAXEnabledAttribute) as? Bool == true } == true
+  }
+  let setup = "setup-folders-00000000-0000-0000-0000-000000000001"
+  wait("тестовый профиль") { control(setup) != nil }
+  press(setup)
+  wait("последнее число писем и ожидание ответа") {
+    value("map-count-INBOX").filter(\.isNumber) == "16637" && value("map-count-Filed") == "…"
+  }
+  guard canSave() else { fail("Подсчёт заблокировал сохранение") }
+  press("map-select-Filed")
+  enterText("map-local-Filed","Events")
+  summary("Выбрано папок 2 из 2 · 6 писем", "2 of 2 folders selected · 6 emails")
+  guard value("map-count-INBOX") == "5", value("map-count-Filed") == "1",
+        value("map-local-Filed") == "Events" else { fail("Изменение папки во время подсчёта") }
+  let left = rect(control("map-select-Filed")!), middle = rect(control("map-count-Filed")!)
+  let right = rect(control("map-local-Filed")!)
+  guard left.maxX <= middle.minX && middle.maxX <= right.minX && right.width > 172
+  else { fail("Колонки пересекаются или сужено поле локальной папки") }
+  print("PASS cached and live counts, edit during refresh, column positions", left, middle, right)
+  guard let refresh = buttonNamed(english ? "Refresh from Server" : "Обновить список с сервера"),
+        AXUIElementPerformAction(refresh, kAXPressAction as CFString) == .success else { fail("Обновление папок") }
+  wait("ошибка подсчёта только для одной папки") { value("map-count-Container/Team") == "—" }
+  summary("Выбрано папок 4 из 4 · ≥ 6 писем", "4 of 4 folders selected · At least 6 emails")
+  guard control("map-count-Container") == nil, value("map-count-Junk") == "0",
+        value("map-local-Filed") == "Events", canSave() else { fail("Контейнер или сохранение после отказа") }
+  print("PASS refresh preserves edits, ignores containers, distinguishes unavailable counts and keeps Save enabled")
+  press("cancel-profile")
+  wait("список профилей") { control("add-profile") != nil }
+  press("add-profile")
+  enterText("profile-address","anna@yandex.ru")
+  enterText("profile-app-password","fixture")
+  press("profile-check")
+  wait("редактирование до загрузки количества") { value("map-count-INBOX") == "…" && canSave() }
+  press("all-folders")
+  summary("Выбрано папок 0 из 3 · 0 писем", "0 of 3 folders selected · 0 emails")
+  press("map-select-INBOX")
+  summary("Выбрано папок 1 из 3 · 5 писем", "1 of 3 folders selected · 5 emails")
+  wait("невыбранные папки") { value("map-count-Filed") == "1" && value("map-count-Junk") == "0" }
+  press("all-folders")
+  summary("Выбрано папок 3 из 3 · 6 писем", "3 of 3 folders selected · 6 emails")
+  press("cancel-profile")
+  press("done-settings")
+  print("PASS new profile, zero and unchecked counts, individual and bulk totals")
+  exit(0)
+}
+if CommandLine.arguments.contains("--search-scope") {
+  let english = CommandLine.arguments.contains("--english")
+  func range(_ n: Int) -> Bool { text("1–" + String(min(n, 25)) + (english ? " of " : " из ") + String(n)) }
+  func scope(_ raw: String) {
+    press("search-scope")
+    wait("меню поиска") { control("choice-" + raw) != nil }
+    press("choice-" + raw)
+    wait("закрытие меню") { control("choice-" + raw) == nil }
+  }
+  wait("два тестовых профиля") { range(7) }
+  let window = (attr(root,kAXWindowsAttribute) as! [AXUIElement])[0]
+  var size = CGSize(width: 950, height: 620)
+  AXUIElementSetAttributeValue(window,kAXSizeAttribute as CFString,AXValueCreate(.cgSize,&size)!)
+  Thread.sleep(forTimeInterval: 0.4)
+  guard let field = control("folder-search"), let picker = control("search-scope"),
+    rect(field).width > 40, rect(picker).minX >= rect(field).maxX - 1,
+    rect(picker).maxX < rect(control("sync")!).minX else { fail("Поле поиска и меню перекрываются") }
+  set("folder-search", "Test copy")
+  wait("локальный черновик из другой папки") { range(1) }
+  scope("folder")
+  wait("папка без совпадений") { text(english ? "No results" : "Ничего не найдено") }
+  set("folder-search", "Письмо")
+  wait("одна папка") { range(7) }
+  scope("all")
+  wait("общие результаты") { range(33) && control("select-page") == nil }
+  guard let hit = find({string($0,kAXIdentifierAttribute).hasPrefix("search-hit-00000000-0000-0000-0000-000000000002/")})
+    else { fail("Нет писем второго профиля") }
+  press(string(hit,kAXIdentifierAttribute))
+  wait("открытие другого профиля") { control("close-reader") != nil && range(33) }
+  scope("profile")
+  wait("только выбранный профиль") { range(26) && control("select-page") != nil }
+  set("folder-search", "")
+  wait("возврат в папку") { range(26) && control("group-threads") != nil }
+  print("PASS scope picker, narrow window, 7/33/26 results, cross-profile reader and clear")
+  exit(0)
 }
 if CommandLine.arguments.contains("--sender") {
   func from(_ email: String) -> Bool {
@@ -226,7 +317,7 @@ if CommandLine.arguments.contains("--compose-extras") {
 }
 if CommandLine.arguments.contains("--mailing-layout") {
   wait("первая страница") { row("Письмо 100") != nil }
-  composeNew("Рассылка")
+  composeNew("mailing")
   wait("адресаты рассылки") { control("mailing-addresses") != nil && control("mailing-apply") != nil }
   Thread.sleep(forTimeInterval: 0.4)
   func positions() -> [CGFloat] {
@@ -257,7 +348,7 @@ if CommandLine.arguments.contains("--mailing") {
   wait("обычная форма") { control("compose-to") != nil && control("compose-cc") != nil }
   press("compose-save")
   wait("закрытие обычной формы") { control("compose-submit") == nil }
-  composeNew("Рассылка")
+  composeNew("mailing")
   enterText("mailing-addresses","Анна <anna@example.test>\nanna@example.test\nbad")
   wait("ошибка и повтор") { text("Ошибок: 1") && text("Пропустим повторы: 1") }
   enterText("mailing-addresses","Анна <anna@example.test>\nanna@example.test\ntwo@example.test")
@@ -267,6 +358,16 @@ if CommandLine.arguments.contains("--mailing") {
   enterText("mailing-title","Для команды")
   press("mailing-greeting")
   enterText("compose-subject","Проверка рассылки")
+  // The greeting is added at delivery and does not count as the message body.
+  func mailingBody() -> AXUIElement? {
+    find { string($0,kAXRoleAttribute) == "AXTextArea" && string($0,kAXDescriptionAttribute) == "Текст письма" }
+  }
+  wait("редактор рассылки") { mailingBody() != nil }
+  guard let body = mailingBody(),
+        AXUIElementSetAttributeValue(body,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success
+  else { fail("Фокус в редакторе рассылки") }
+  keyPress(18)
+  wait("текст рассылки") { string(body,kAXValueAttribute).contains("1") }
   press("compose-submit")
   wait("индивидуальный предпросмотр") { text("Кому: anna@example.test") && control("mailing-confirm") != nil }
   enterText("mailing-interval","2")
@@ -733,7 +834,7 @@ if CommandLine.arguments.contains("--selection-menus") {
   func countSelected(_ n: Int) -> Bool { text("Выбрано: " + String(n)) }
   func selectFolder(_ n: Int, filtered: Bool = false) {
     press("popup-Выбор писем")
-    let command = n == 0 ? "Снять выделение" : filtered ? "Выбрать все результаты" : "Выбрать всю папку"
+    let command = n == 0 ? "Снять выделение" : filtered ? "Выбрать письма без черновиков" : "Выбрать всю папку"
     wait("команда выбора") { control("choice-" + command) != nil }
     press("choice-" + command)
     wait("выбрано писем " + String(n)) {

@@ -100,8 +100,9 @@ struct Workspace: View {
         }.padding(.leading, 21).frame(width: sidebarWidth, alignment: .leading)
         HStack(spacing: 9) {
           Image(systemName: "magnifyingglass")
-          TextField(m.unreadOnly ? L("searchUnreadMessages") : L("searchInFolder"), text: Binding(get: { m.query }, set: m.search)).textFieldStyle(.plain).focused($searchFocus)
-            .accessibilityIdentifier("folder-search")
+          TextField(m.searchScope == .folder ? (m.unreadOnly ? L("searchUnreadMessages") : L("searchInFolder")) : L("mailSearch"), text: Binding(get: { m.query }, set: m.search)).textFieldStyle(.plain).focused($searchFocus)
+            .accessibilityIdentifier("folder-search").frame(minWidth: 54)
+          SearchScopeMenu { searchFocus = true }
           if !m.query.isEmpty {
             Button {
               m.search("")
@@ -248,7 +249,7 @@ struct Workspace: View {
                     }.padding(12).frame(maxWidth: .infinity)
                   }
                 } else {
-                  Reader()
+                  Reader().id(p.id)
                 }
               }
             }
@@ -680,10 +681,10 @@ struct Reader: View {
             }
             Button {
               m.moveSelection = MoveSelection(
-                profile: p, ids: [item.id], target: m.folder == "Спам" ? "Входящие" : "Спам")
+                profile: p, ids: [item.id], target: (item.LocalFolder ?? m.folder) == "Спам" ? "Входящие" : "Спам")
             } label: {
               Image(systemName: "exclamationmark.octagon")
-            }.help(m.folder == "Спам" ? L("notSpam") : L("markAsSpam"))
+            }.help((item.LocalFolder ?? m.folder) == "Спам" ? L("notSpam") : L("markAsSpam"))
           }
           Button {
             m.opened = nil

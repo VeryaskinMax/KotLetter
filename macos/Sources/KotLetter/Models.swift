@@ -337,6 +337,7 @@ struct SyncTimings: Codable, Sendable {
 
 struct ProgressEvent: Codable {
   var Timings: SyncTimings?
+  var Skipped: Int?
   var DraftIssue: String?
   var Move: RuleMoveProgress?
   var Inbox: InboxCursor?
@@ -349,7 +350,7 @@ struct ProgressEvent: Codable {
   var Counted: Bool
   var Folder: String
   var loadedDescription: String {
-    if Counted && Loaded == Total { return L("allMessagesDownloaded") }
+    if Counted && Loaded == Total && (Skipped ?? 0) == 0 { return L("allMessagesDownloaded") }
     return Counted ? L("downloadedOf", Loaded, Total) : L("downloaded", Loaded)
   }
 }
@@ -437,9 +438,11 @@ struct Request: Encodable {
   var inboxOnly = false
   var measureSync: Bool?
   var backgroundPoll = false
+  var retrySkipped = false
   var compactThread = false
   var importantOnly = false
   var unreadOnly = false
+  var allFolders = false
   var flagged = false
   var mirror = false
   var keepFolders: [String] = []

@@ -18,6 +18,8 @@ type rule struct {
 	Enabled                        bool
 }
 type request struct {
+	AllFolders                                                                   bool
+	RetrySkipped                                                                 bool
 	BackgroundPoll                                                               bool
 	MeasureSync                                                                  bool
 	timings                                                                      *syncTimings

@@ -18,7 +18,7 @@ import AppKit
     return p
   }
 
-  static func testMoveRules(_ m: MailModel) async throws {
+  static func testMoveRules(_ m: MailModel, otherProfile: Profile) async throws {
     var meter = RuleMoveMeter()
     meter.receive(.connecting(.init(Moved: 0, Total: 20)), now: 0)
     meter.receive(.running(.init(Moved: 0, Total: 20)), now: 10)
@@ -88,14 +88,29 @@ import AppKit
     let blocked = try await m.queueMove(spam, creatingRulesFor: [pair])
     let again = try await m.selectionAddresses(spam)
     let queued = try await m.applyMoveRules(spam, senders: blocked)
-    precondition(again.isEmpty && queued != nil && m.busy.isEmpty && m.syncWorkers.isEmpty)
+    precondition(again.isEmpty && queued != nil)
+    precondition(!m.busy.contains(p.id) && m.syncWorkers[p.id] == nil)
     paused.syncPaused = false
     paused.blocked = m.profile!.blocked
     try m.replace(paused)
     events.removeAll()
-    let complete = try await m.applyMoveRules(spam, senders: blocked) { events.append($0) }
-    precondition(complete == nil && m.busy.isEmpty && m.syncWorkers.isEmpty)
+    let complete = try await m.applyMoveRules(spam, senders: blocked) { event in
+      events.append(event)
+      if event == .finished(0) {
+        // The move still owns this profile until applyMoveRules returns.
+        // A timer tick can already start work on a different profile.
+        m.pollMail()
+        precondition(m.syncWorkers[otherProfile.id] != nil)
+        precondition(m.busy.contains(p.id) && m.syncWorkers[p.id] == nil)
+      }
+    }
+    precondition(complete == nil)
+    precondition(!m.busy.contains(p.id))
+    precondition(m.syncWorkers[p.id] == nil)
     precondition(events == [.counting, .finished(0)])
+    try await waitUntil { m.busy.isEmpty }
+    precondition(m.syncWorkers.isEmpty)
+    print("PASS polling skips the reserved profile and other profiles finish independently")
     print("PASS spam sender deduplicated, paused moves remain queued, no false progress on empty batch")
 
     let server = profile("moves")
@@ -117,6 +132,61 @@ import AppKit
     print("PASS real move events through the bridge, separate refresh count, finished only after list update")
   }
 
+  static func testMirroredFolders(_ m: MailModel, root: URL) async throws {
+    var p = profile("pause")
+    p.mirrorFolderOperations = true
+    p.localFolderIDs = ["Local"]
+    try m.replace(p)
+    var confirm = m.request("confirm", p)
+    confirm.folders = ["Remote", "Other"].map {
+      Folder(Remote: $0, Local: $0, Delimiter: "/", Selectable: true, Selected: true)
+    }
+    let _: Bool = try await m.call(confirm, Bool.self)
+    await m.loadFolders(p)
+    m.sync(p)
+    try await waitUntil { m.statuses[p.id]?.contains(L("downloadedOf", 4, 20)) == true }
+    let worker = m.syncWorkers[p.id]!
+    let log = root.appendingPathComponent(p.id.uuidString + "-folder-edits")
+    var started = 0
+    let create = Task {
+      started += 1
+      try await m.addFolder(p, name: "New", parent: nil)
+    }
+    try await waitUntil { started == 1 }
+    let rename = Task {
+      started += 1
+      try await m.renameFolder(p, path: "Remote", to: "Server")
+    }
+    try await waitUntil { started == 2 }
+    let move = Task {
+      started += 1
+      try await m.placeFolder(p, path: "Remote", relativeTo: "Other", inside: true, after: false)
+    }
+    try await waitUntil { started == 3 }
+    try await m.placeFolder(p, path: "Other", relativeTo: "Входящие", inside: false, after: false)
+    try await m.placeFolder(p, path: "Local", relativeTo: "Other", inside: true, after: false)
+    try await m.renameFolder(p, path: "Local", to: "Personal")
+    try await m.renameFolder(p, path: "Спам", to: "Junk")
+    let live = m.prefs.profiles.first { $0.id == p.id }!
+    precondition(!FileManager.default.fileExists(atPath: log.path))
+    precondition(m.syncWorkers[p.id] === worker && m.busy.contains(p.id))
+    precondition(m.folderTree(live).paths.first == "Other" && m.folderTree(live).parents["Local"] == "Other")
+    precondition(live.displayFolder("Remote") == "Remote" && m.folderTree(live).parents["Remote"] == nil)
+    precondition(live.displayFolder("Local") == "Personal" && live.displayFolder("Спам") == "Junk")
+    m.pauseSync(p)
+    try await create.value
+    try await rename.value
+    try await move.value
+    let actions = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+    precondition(actions == [["newFolder","New","New"],["renameFolder","Remote","Server"],["reparentFolder","Remote","Other"]])
+    let final = m.prefs.profiles.first { $0.id == p.id }!
+    precondition(final.syncPaused == true && !m.busy.contains(p.id))
+    precondition(final.displayFolder("Remote") == "Server" && final.displayFolder("Local") == "Personal")
+    precondition(m.folderTree(final).paths.first == "Other")
+    precondition(m.folderTree(final).parents["Remote"] == "Other" && m.folderTree(final).parents["Local"] == "Other")
+    print("PASS mirrored commands queue in order, local edits survive server changes and pause")
+  }
+
   static func main() async throws {
     _ = NSApplication.shared
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -132,9 +202,11 @@ import AppKit
       }
       return Credentials(imap: Secret(login: "anna", password: "fixture"))
     })
+    m.disableAutomaticPollingForTests()
     for p in [a, b, c] { try m.replace(p) }
     precondition(m.prefs.checkInterval == .tenSeconds)
     m.sync(a)
+    try await waitUntil { snapshots.count == 1 }
     m.requestSync(a)
     m.requestSync(a)
     try await m.addFolder(a, name: "First", parent: nil)
@@ -145,23 +217,35 @@ import AppKit
 
     m.sync(b)
     try await waitUntil { m.statuses[b.id]?.contains(L("downloadedOf", 4, 20)) == true }
-    let first = Task { try await m.addFolder(b, name: "Parent", parent: nil) }
-    let second = Task { try await m.addFolder(b, name: "Child", parent: "Parent") }
+    let worker = m.syncWorkers[b.id]!
+    try await m.addFolder(b, name: "Parent", parent: nil)
+    try await m.addFolder(b, name: "Child", parent: "Parent")
+    try await m.renameFolder(b, path: "Parent", to: "Renamed")
+    try await m.placeFolder(b, path: "Parent", relativeTo: "Входящие", inside: true, after: false)
+    try await m.placeFolder(b, path: "Спам", relativeTo: "Входящие", inside: false, after: false)
+    let saved = try store.read().profiles.first { $0.id == b.id }!
+    precondition(saved.displayFolder("Parent") == "Renamed")
+    precondition(m.folderTree(saved).ancestors("Parent/Child") == ["Parent", "Входящие"])
+    precondition(m.folderTree(saved).paths.first == "Спам")
+    precondition(m.syncWorkers[b.id] === worker && m.busy.contains(b.id))
+    print("PASS local creation, rename, nesting and reorder saved during the same sync")
+
     m.sync(a)
     try await m.renameFolder(a, path: "First", to: "Renamed")
-    m.sync(a)
     try await m.placeFolder(a, path: "First", relativeTo: "Входящие", inside: true, after: false)
+    try await waitUntil { !m.busy.contains(a.id) }
     let current = m.prefs.profiles.first { $0.id == a.id }!
     precondition(current.displayFolder("First") == "Renamed")
     precondition(m.folderTree(current).parents["First"] == "Входящие")
-    precondition(!m.localFolders(b.id).contains("Parent") && m.syncWorkers[b.id] != nil)
-    print("PASS rename and move wait for their own profile only")
+    precondition(m.syncWorkers[b.id] === worker)
+    print("PASS completion preserves local changes and another profile keeps syncing")
     m.pauseSync(b)
-    try await first.value
-    try await second.value
-    precondition(m.localFolders(b.id).contains("Parent/Child"))
-    precondition(m.prefs.profiles.first { $0.id == b.id }?.syncPaused == true)
-    print("PASS paused sync releases queued edits in order without losing pause")
+    try await waitUntil { !m.busy.contains(b.id) }
+    let paused = m.prefs.profiles.first { $0.id == b.id }!
+    precondition(paused.syncPaused == true && paused.displayFolder("Parent") == "Renamed")
+    precondition(m.folderTree(paused).parents["Parent"] == "Входящие")
+    print("PASS pause preserves local edits")
+    try await testMirroredFolders(m, root: root)
 
     let stale = FolderRemovalPrompt(profileID: b.id, path: "Parent", paths: ["Parent"])
     do {
@@ -173,8 +257,9 @@ import AppKit
 
     m.sync(c)
     try await m.addFolder(c, name: "Offline", parent: nil)
+    try await waitUntil { !m.busy.contains(c.id) }
     precondition(m.localFolders(c.id).contains("Offline") && m.syncWorkers[c.id] == nil)
-    print("PASS sync failure releases a waiting local edit")
+    print("PASS local edit survives sync failure")
 
     let prompt = FolderRemovalPrompt(profileID: a.id, path: "First", paths: ["First"])
     m.sync(a)
@@ -255,6 +340,6 @@ import AppKit
       precondition(m.remote[p.id] == [])
     }
     print("PASS per-profile checkpoints, idle timer skips refresh, manual check still reloads")
-    try await testMoveRules(m)
+    try await testMoveRules(m, otherProfile: a)
   }
 }

@@ -4,20 +4,22 @@ set -eu
 cd "$(dirname "$0")/.."
 . Packaging/identity.sh
 umask 077
-mkdir -p .build
-work=$(mktemp -d "$PWD/.build/vault-tests-XXXXXXXX")
+. Packaging/build-work.sh
+start_build
 echo "Test directory $work"
 sh Packaging/vault.sh fixture "$work"
 swiftc -D UI_TEST_HOST -D KOTLETTER_VAULT -D VAULT_TEST -parse-as-library -swift-version 5 \
   -target "$(uname -m)-apple-macos14.0" -whole-module-optimization -Onone \
-  -module-cache-path "$PWD/.build/cache/swift" Sources/KotLetter/*.swift \
+  -module-cache-path "$work/swift-cache" Sources/KotLetter/*.swift \
   "$work/VaultPin.swift" Tests/VaultUpgrade.swift -o "$work/VaultTest"
 key=$(uuidgen)
 service=Contents/XPCServices/KotLetterVault.xpc
 exe=Contents/MacOS/VaultTest
 build_host() {
   app="$work/$1.app"
-  mkdir -p "$app/Contents/MacOS" "$app/Contents/XPCServices"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/XPCServices" "$app/Contents/Resources"
+  # Bundled clients resolve the expected rejection message from their own resources.
+  cp -R Resources/*.lproj "$app/Contents/Resources/"
   cp "$work/VaultTest" "$app/$exe"
   ditto "$work/KotLetterVault.xpc" "$app/$service"
   if [ "$1" = BadService ]; then
@@ -48,11 +50,11 @@ test "$(hash "$a")" != "$(hash "$b")"
 test -n "$(hash "$a/$service")"
 test "$(hash "$a/$service")" = "$(hash "$b/$service")"
 echo "Client A $(hash "$a"), B $(hash "$b"), shared Vault $(hash "$a/$service")"
-trap '"$a/$exe" cleanup "$key"' EXIT
+finish_test() { "$a/$exe" cleanup "$key"; }
 "$a/$exe" create "$key"
 for candidate in WrongID WrongSigner BadService; do
   echo "Testing $candidate"
   "$work/$candidate.app/$exe" reject "$key"
 done
 "$b/$exe" verify "$key"
-trap - EXIT
+finish_test() { :; }

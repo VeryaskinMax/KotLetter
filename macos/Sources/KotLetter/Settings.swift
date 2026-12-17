@@ -372,6 +372,41 @@ struct GeneralPanel: View {
     }.padding(4)
   }
 }
+private struct FolderSettings: Decodable {
+  let folders: [Folder]
+  let counts: [String: Int]
+}
+
+// Keep server observations separate from the editable mapping. A count change
+// must never mark the profile as edited or reset a local destination.
+struct ServerFolderCounts {
+  var values: [String: Int] = [:]
+  var pending: Set<String> = []
+
+  func display(_ remote: String) -> String {
+    if let n = values[remote] { return n.formatted(.number.locale(AppLanguage.current.locale)) }
+    return pending.contains(remote) ? "…" : "—"
+  }
+
+  func summary(_ folders: [Folder]) -> String {
+    let available = folders.filter(\.Selectable)
+    let selected = available.filter(\.Selected)
+    let known = selected.compactMap { values[$0.Remote] }
+    let total = MailStyle.count(known.reduce(0, +), .email, grouped: true)
+    let result: String
+    if selected.contains(where: { pending.contains($0.Remote) }) {
+      result = L("folderCountLoading")
+    } else if known.count == selected.count {
+      result = total
+    } else if known.isEmpty {
+      result = L("folderCountUnknown")
+    } else {
+      result = L("folderCountPartial", total)
+    }
+    return L("folderSelectionSummary", selected.count, available.count, result)
+  }
+}
+
 struct ProfileEditor: View {
   @EnvironmentObject var m: MailModel
   @ViewState var profile: Profile
@@ -382,6 +417,9 @@ struct ProfileEditor: View {
   @StateObject private var signatureEditor = EditorHandle()
   @ViewState private var mapping: [Folder] = []
   @ViewState private var loadedMapping: [Folder]?
+  @ViewState private var counts = ServerFolderCounts()
+  @ViewState private var countWorker: SyncWorker?
+  @ViewState private var countRevision = 0
   @ViewState private var retention: [String: FolderCacheChoice] = [:]
   @ViewState private var mappingOpen = false
   @ViewState private var saving = false
@@ -410,7 +448,10 @@ struct ProfileEditor: View {
       && (credentials.grant != nil || (provider != .outlook && !credentials.imap.password.isEmpty && !credentials.smtp.password.isEmpty))
   }
   private func invalidate() {
-    if !profile.configured { loadedMapping = nil; mapping = []; mappingOpen = false }
+    if !profile.configured {
+      loadedMapping = nil; mapping = []; mappingOpen = false
+      counts = ServerFolderCounts()
+    }
     checkedOK = false
     imapResult = ""
     smtpResult = ""
@@ -459,7 +500,10 @@ struct ProfileEditor: View {
             if loadingFolders {
               ProgressView(L("fetchingFolders")).controlSize(.small)
             } else if loadedMapping != nil {
-              FolderMappingFields(folders: $mapping, retention: $retention, configured: profile.configured, destinations: m.localFolders(profile.id))
+              FolderMappingFields(folders: $mapping, retention: $retention, configured: profile.configured,
+                                  destinations: m.localFolders(profile.id), counts: counts)
+                .task(id: countRevision) { await refreshCounts() }
+                .onDisappear { countWorker?.stop(); countWorker = nil }
             }
             if !isNew {
               Button(L("refreshFromServer")) { Task { await loadFolderList(refresh: true) } }
@@ -613,6 +657,43 @@ struct ProfileEditor: View {
         if checkOnOpen && valid { check() }
       }
   }
+  private func refreshCounts() async {
+    let list = mapping.filter(\.Selectable)
+    guard !list.isEmpty, !Task.isCancelled else { return }
+    let worker = SyncWorker()
+    countWorker?.stop()
+    countWorker = worker
+    counts.pending = Set(list.map(\.Remote))
+    defer {
+      if countWorker === worker {
+        // A connection failure leaves some rows without a STATUS response.
+        for name in counts.pending { counts.values[name] = nil }
+        counts.pending.removeAll()
+        countWorker = nil
+      }
+    }
+    do {
+      var request: Request
+      if let saved = m.prefs.profiles.first(where: { $0.id == profile.id }) {
+        // Never send saved credentials to an edited, unverified endpoint.
+        request = try await m.network("serverFolderCounts", saved)
+      } else {
+        request = Request(action: "serverFolderCounts")
+        request.endpoint = profile.imap
+        request.secret = try credentials.secret(smtp: false, for: profile)
+      }
+      request.folders = list
+      try Task.checkCancellation()
+      let _: Bool = try await withTaskCancellationHandler {
+        try await Bridge.call(request, as: Bool.self, worker: worker, progress: { update in
+          guard countWorker === worker, counts.pending.remove(update.Folder) != nil else { return }
+          counts.values[update.Folder] = update.Counted ? update.Total : nil
+        })
+      } onCancel: { worker.stop() }
+    } catch {
+      // Counts are optional. Keep editing and saving available, even offline.
+    }
+  }
   private func loadFolderList(refresh: Bool) async {
     guard !loadingFolders else { return }
     loadingFolders = true
@@ -622,7 +703,9 @@ struct ProfileEditor: View {
       if refresh {
         list = try await m.discoverFolders(profile)
       } else {
-        list = try await m.call(m.request("folders", profile), [Folder].self)
+        let settings = try await m.call(m.request("folderSettings", profile), FolderSettings.self)
+        list = settings.folders
+        counts.values = settings.counts
         if list.isEmpty && mappingOnOpen && !profile.configured {
           list = try await m.discoverFolders(profile)
         }
@@ -641,6 +724,7 @@ struct ProfileEditor: View {
         loadedMapping = list
         mapping = list
       }
+      countRevision += 1
       issue = ""
     } catch { issue = error.localizedDescription }
   }
@@ -691,7 +775,9 @@ struct ProfileEditor: View {
         for await (kind, result, folders) in group {
           if kind == "imap" {
             imapResult = result
-            if let folders { loadedMapping = folders; mapping = folders; mappingOpen = true }
+            if let folders {
+              loadedMapping = folders; mapping = folders; countRevision += 1; mappingOpen = true
+            }
           } else { smtpResult = result }
         }
       }
@@ -743,21 +829,33 @@ struct FolderMappingFields: View {
   let configured: Bool
   @ViewState private var deciding: [String] = []
   let destinations: [String]
+  let counts: ServerFolderCounts
+  private let countWidth: CGFloat = 100
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Toggle(
-        L("selectAll"),
-        isOn: Binding(
-          get: {
-            !folders.filter(\.Selectable).isEmpty
-              && folders.filter(\.Selectable).allSatisfy(\.Selected)
-          },
-          set: { value in
-            select(folders.filter { $0.Selectable && $0.Selected != value }.map(\.Remote), value)
-          })
-      ).modifier(HandCursor()).accessibilityIdentifier("all-folders")
+      HStack {
+        Toggle(
+          L("selectAll"),
+          isOn: Binding(
+            get: {
+              !folders.filter(\.Selectable).isEmpty
+                && folders.filter(\.Selectable).allSatisfy(\.Selected)
+            },
+            set: { value in
+              select(folders.filter { $0.Selectable && $0.Selected != value }.map(\.Remote), value)
+            })
+        ).modifier(HandCursor()).accessibilityIdentifier("all-folders")
+        Spacer()
+        Text(counts.summary(folders)).font(.subheadline.weight(.medium)).monospacedDigit()
+          .accessibilityIdentifier("folder-count-summary").help(L("folderCountHelp"))
+      }
       HStack(spacing: 16) {
-        Text(L("serverFolder")).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        HStack {
+          Text(L("serverFolder"))
+          Spacer()
+          Text(L("serverMessages")).frame(width: countWidth, alignment: .trailing)
+            .help(L("folderCountHelp"))
+        }.frame(minWidth: 0, maxWidth: .infinity)
         Text(L("localFolder")).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
       }.font(.headline)
         VStack(alignment: .leading) {
@@ -766,10 +864,16 @@ struct FolderMappingFields: View {
               let depth =
                 f.Delimiter.isEmpty ? 0 : f.Remote.components(separatedBy: f.Delimiter).count - 1
               if f.Selectable {
-                Toggle(f.Remote, isOn: Binding(get: { f.Selected }, set: { select([f.Remote], $0) }))
-                  .accessibilityIdentifier("map-select-" + f.Remote).modifier(HandCursor())
-                  .lineLimit(1).truncationMode(.middle).help(f.Remote).padding(.leading, CGFloat(depth) * 9)
-                  .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                HStack {
+                  Toggle(f.Remote, isOn: Binding(get: { f.Selected }, set: { select([f.Remote], $0) }))
+                    .accessibilityIdentifier("map-select-" + f.Remote).modifier(HandCursor())
+                    .lineLimit(1).truncationMode(.middle).help(f.Remote).padding(.leading, CGFloat(depth) * 9)
+                  Spacer(minLength: 0)
+                  Text(counts.display(f.Remote)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: countWidth, alignment: .trailing)
+                    .foregroundStyle(counts.pending.contains(f.Remote) ? MailStyle.muted : MailStyle.ink)
+                    .accessibilityIdentifier("map-count-" + f.Remote)
+                }.frame(minWidth: 0, maxWidth: .infinity)
                 HStack(spacing: 10) {
                   TextField(L("localFolder"), text: Binding(
                     get: { folderTitle(f.Local) }, set: { f.Local = $0 })).accessibilityIdentifier("map-local-" + f.Remote)
@@ -781,8 +885,10 @@ struct FolderMappingFields: View {
                 }.frame(minWidth: 0, maxWidth: .infinity).disabled(!f.Selected)
               } else {
                 Label(f.Remote, systemImage: "folder").padding(.leading, CGFloat(depth) * 9)
-                Spacer()
+                  .lineLimit(1).truncationMode(.middle).help(f.Remote)
+                  .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 Text(L("container")).foregroundStyle(.secondary)
+                  .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
               }
             }
             if let choice = retention[f.Remote], !f.Selected {

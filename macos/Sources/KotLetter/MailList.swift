@@ -38,85 +38,14 @@ struct MailList: View {
     VStack(alignment: .leading, spacing: 0) {
       folderHeader
       Divider()
-      HStack(spacing: 0) {
-        let pageIDs = m.pageIDs
-        let pageDrafts = Set(m.draftPage.map(\.id))
-        let allSelected = (!pageIDs.isEmpty || !pageDrafts.isEmpty)
-          && pageIDs.isSubset(of: m.checked) && pageDrafts.isSubset(of: m.checkedDrafts)
-        let someSelected = !pageIDs.isDisjoint(with: m.checked) || !pageDrafts.isDisjoint(with: m.checkedDrafts)
-        let selecting = !m.checked.isEmpty || !m.checkedDrafts.isEmpty
-        HStack(spacing: 0) {
-          selectionBox(allSelected, partial: someSelected, L("selectMessagesOnThisPage")) {
-            if allSelected {
-              m.checked.subtract(pageIDs)
-              m.checkedDrafts.subtract(pageDrafts)
-            } else {
-              m.checked.formUnion(pageIDs)
-              m.checkedDrafts.formUnion(pageDrafts)
-            }
-            anchor = nil
-          }.disabled(m.listLoading || (pageIDs.isEmpty && pageDrafts.isEmpty)).accessibilityIdentifier("select-page").help(L("selectMessagesOnLoadedPages"))
-          FolderSelectionMenu(profile: profile)
-            .id(FolderSelectionScope(profile: profile.id, folder: m.folder, tag: m.tag,
-                                     query: m.query, important: m.importantOnly, unread: m.unreadOnly))
-        }.frame(width: selecting || compact ? 44 : Columns.checkbox + rowGap + Columns.avatar + Columns.unread,
-                alignment: .leading)
-        if !selecting {
-          if !compact {
-            Text(m.inDrafts ? L("recipient") : L("sender")).frame(width: Columns.sender, alignment: .leading)
-            Text(L("subject")).padding(.leading, Columns.gap)
-            Spacer()
-            Text(m.unreadOnly ? L("timeAndFolder") : L("time")).padding(.trailing, 2 * (rowGap + Columns.action) + scrollbarWidth)
-          }
-        } else {
-          HStack(spacing: compact ? 5 : 12) {
-            if m.inDrafts || !m.checkedDrafts.isEmpty {
-              let count = m.checked.count + m.checkedDrafts.count
-              Text(L("selected", count)).fixedSize()
-              action(L("deleteDrafts"), "trash", iconOnly: compact, destructive: true) {
-                let detail = L("draftsSelectedLocalCopiesAndTheir", count)
-                removing = DraftRemoval(local: m.checkedDrafts, remote: m.checked, description: detail)
-              }
-              action(L("clearSelection"), "xmark", iconOnly: true) { m.checked = []; m.checkedDrafts = [] }
-            } else {
-              Text(L("selected", m.checked.count)).fixedSize()
-              action(L("read"), "envelope.open", iconOnly: compact) {
-                m.flag(profile, ids: Array(m.checked))
-              }
-              action(L("unread"), "envelope", iconOnly: compact) {
-                m.flag(profile, ids: Array(m.checked), seen: false)
-              }
-              let destinations = m.localFolders.filter { $0 != m.folder && $0 != "Корзина" }
-                + (m.folder == "Корзина" ? [] : ["Корзина"])
-              ChoiceMenu(title: L("moveToFolder"), choices: destinations,
-                         label: { $0 == "Корзина" ? L("moveToTrashLabel") : profile.displayFolder($0) },
-                         symbol: MailStyle.folderIcon, separateLast: destinations.last == "Корзина",
-                         destructive: { $0 == "Корзина" }, choose: move) {
-                HStack(spacing: 3) { Image(systemName: "folder"); Image(systemName: "chevron.down").font(.caption2) }
-              }.fixedSize()
-              action(L("forwardLabel"), "arrowshape.turn.up.right", iconOnly: true) {
-                m.forward(profile, ids: Array(m.checked))
-              }
-              if m.folder != "Спам" {
-                action(L("markAsSpam"), "exclamationmark.octagon", iconOnly: true) { move("Спам") }
-              }
-              if m.folder != "Корзина" {
-                action(L("trash"), "trash", iconOnly: true, destructive: true) { move("Корзина") }
-              }
-              if m.folder == "Корзина" {
-                action(L("deletePermanently"), "trash", iconOnly: true, destructive: true) {
-                  m.confirmPurge(profile, ids: Array(m.checked))
-                }.disabled(m.purging.contains(profile.id))
-              }
-              action(L("clearSelection"), "xmark", iconOnly: true) { m.checked = [] }
-            }
-          }
-        }
-      }.font(.system(size: 11, weight: .semibold)).foregroundStyle(MailStyle.muted)
-        .padding(.horizontal, inset).frame(maxWidth: .infinity, alignment: .leading).frame(
-          height: 40)
-      Divider()
-      if !m.listLoading && m.pageStatus.isEmpty && m.folder != "Черновики" && !rows.isEmpty {
+      if !m.searchWarning.isEmpty {
+        Text(m.searchWarning).font(.caption).foregroundStyle(MailStyle.muted).padding(8)
+      }
+      if !m.searchesAll {
+        selectionBar
+        Divider()
+      }
+      if !m.listLoading && m.pageStatus.isEmpty && !m.searchesProfile && m.folder != "Черновики" && !rows.isEmpty {
         MailRowsTable(rows: rows, expanded: expanded, appearance: .init(layout: layout, listFont: m.prefs.list,
             grouped: m.groupList, accent: m.prefs.accent, scheme: scheme, folder: m.folder, tag: m.tag),
             opened: m.opened, checked: m.checked, target: m.scrollTarget, extend: m.extendList, scrollbarChanged: { scrollbarWidth = $0 }) { row, startsDay, child in
@@ -138,7 +67,7 @@ struct MailList: View {
               if !m.listLoading && m.inDrafts {
                 draftList
               }
-              if !m.listLoading && m.pageStatus.isEmpty && m.rows.isEmpty
+              if !m.listLoading && m.pageStatus.isEmpty && (m.searchesProfile ? m.searchHits.isEmpty : m.rows.isEmpty)
                 && (m.folder != "Черновики" || m.drafts.isEmpty)
               {
                 VStack(spacing: 12) {
@@ -150,7 +79,16 @@ struct MailList: View {
                   }
                 }.foregroundStyle(MailStyle.muted).padding(.vertical, 50).frame(maxWidth: .infinity)
               }
-              ForEach(Array((m.listLoading || m.inDrafts ? [] : rows).enumerated()), id: \.element.id) { index, row in
+              if m.searchesProfile && !m.listLoading {
+                ForEach(m.searchHits) { hit in
+                  if !m.searchesAll, case .letter(let row) = hit.item, hit.folder != "Черновики" {
+                    datedRow(row, startsDay: false)
+                  } else if let owner = m.prefs.profiles.first(where: { $0.id == hit.owner }) {
+                    SearchResultRow(hit: hit, profile: owner)
+                  }
+                }
+              }
+              ForEach(Array((m.listLoading || m.inDrafts || m.searchesProfile ? [] : rows).enumerated()), id: \.element.id) { index, row in
                 datedRow(row, startsDay: index == 0 || !Calendar.current.isDate(
                   Date(timeIntervalSince1970: Double(row.Date)),
                   inSameDayAs: Date(timeIntervalSince1970: Double(rows[index - 1].Date))
@@ -181,12 +119,12 @@ struct MailList: View {
       Divider()
       HStack(spacing: 10) {
         let offset = (m.page - 1) * m.prefs.size
-        let displayed = rows.count + m.draftPage.count
+        let displayed = m.searchesProfile ? m.searchHits.count : rows.count + m.draftPage.count
         if displayed == 0 && listedTotal > 0 {
           Text(L("pageNumber", m.page))
         } else {
           Text(L("page.range", displayed == 0 ? 0 : offset + 1, displayed == 0 ? 0 : offset + displayed, listedTotal))
-            .help(L("resultsForTheCurrentFolderAnd") + profile.displayName)
+            .help(m.searchesProfile ? L("mailSearchResults") : L("resultsForTheCurrentFolderAnd") + profile.displayName)
         }
         if m.extending { ProgressView().controlSize(.small).accessibilityLabel(L("loadingMoreMessages")) }
         Spacer()
@@ -240,6 +178,87 @@ struct MailList: View {
       }
   }
 
+  private var selectionBar: some View {
+    HStack(spacing: 0) {
+      let pageIDs = m.pageIDs
+      let pageDrafts = Set(m.draftPage.map(\.id))
+      let allSelected = (!pageIDs.isEmpty || !pageDrafts.isEmpty)
+        && pageIDs.isSubset(of: m.checked) && pageDrafts.isSubset(of: m.checkedDrafts)
+      let someSelected = !pageIDs.isDisjoint(with: m.checked) || !pageDrafts.isDisjoint(with: m.checkedDrafts)
+      let selecting = !m.checked.isEmpty || !m.checkedDrafts.isEmpty
+      HStack(spacing: 0) {
+        selectionBox(allSelected, partial: someSelected, L("selectMessagesOnThisPage")) {
+          if allSelected {
+            m.checked.subtract(pageIDs)
+            m.checkedDrafts.subtract(pageDrafts)
+          } else {
+            m.checked.formUnion(pageIDs)
+            m.checkedDrafts.formUnion(pageDrafts)
+          }
+          anchor = nil
+        }.disabled(m.listLoading || (pageIDs.isEmpty && pageDrafts.isEmpty)).accessibilityIdentifier("select-page").help(L("selectMessagesOnLoadedPages"))
+        FolderSelectionMenu(profile: profile)
+          .id(FolderSelectionScope(profile: profile.id, folder: m.folder, tag: m.tag,
+                                   query: m.query, scope: m.searchScope, important: m.importantOnly, unread: m.unreadOnly))
+      }.frame(width: selecting || compact ? 44 : Columns.checkbox + rowGap + Columns.avatar + Columns.unread,
+              alignment: .leading)
+      if !selecting {
+        if !compact {
+          Text(m.inDrafts ? L("recipient") : L("sender")).frame(width: Columns.sender, alignment: .leading)
+          Text(L("subject")).padding(.leading, Columns.gap)
+          Spacer()
+          Text(m.unreadOnly || m.searchesProfile ? L("timeAndFolder") : L("time")).padding(.trailing, 2 * (rowGap + Columns.action) + scrollbarWidth)
+        }
+      } else {
+        HStack(spacing: compact ? 5 : 12) {
+          if m.inDrafts || !m.checkedDrafts.isEmpty {
+            let count = m.checked.count + m.checkedDrafts.count
+            Text(L("selected", count)).fixedSize()
+            action(L("deleteDrafts"), "trash", iconOnly: compact, destructive: true) {
+              let detail = L("draftsSelectedLocalCopiesAndTheir", count)
+              removing = DraftRemoval(local: m.checkedDrafts, remote: m.checked, description: detail)
+            }
+            action(L("clearSelection"), "xmark", iconOnly: true) { m.checked = []; m.checkedDrafts = [] }
+          } else {
+            Text(L("selected", m.checked.count)).fixedSize()
+            action(L("read"), "envelope.open", iconOnly: compact) {
+              m.flag(profile, ids: Array(m.checked))
+            }
+            action(L("unread"), "envelope", iconOnly: compact) {
+              m.flag(profile, ids: Array(m.checked), seen: false)
+            }
+            let source = m.searchesProfile ? "" : m.folder
+            let destinations = m.localFolders.filter { $0 != source && $0 != "Корзина" }
+              + (source == "Корзина" ? [] : ["Корзина"])
+            ChoiceMenu(title: L("moveToFolder"), choices: destinations,
+                       label: { $0 == "Корзина" ? L("moveToTrashLabel") : profile.displayFolder($0) },
+                       symbol: MailStyle.folderIcon, separateLast: destinations.last == "Корзина",
+                       destructive: { $0 == "Корзина" }, choose: move) {
+              HStack(spacing: 3) { Image(systemName: "folder"); Image(systemName: "chevron.down").font(.caption2) }
+            }.fixedSize()
+            action(L("forwardLabel"), "arrowshape.turn.up.right", iconOnly: true) {
+              m.forward(profile, ids: Array(m.checked))
+            }
+            if source != "Спам" {
+              action(L("markAsSpam"), "exclamationmark.octagon", iconOnly: true) { move("Спам") }
+            }
+            if source != "Корзина" {
+              action(L("trash"), "trash", iconOnly: true, destructive: true) { move("Корзина") }
+            }
+            if source == "Корзина" {
+              action(L("deletePermanently"), "trash", iconOnly: true, destructive: true) {
+                m.confirmPurge(profile, ids: Array(m.checked))
+              }.disabled(m.purging.contains(profile.id))
+            }
+            action(L("clearSelection"), "xmark", iconOnly: true) { m.checked = [] }
+          }
+        }
+      }
+    }.font(.system(size: 11, weight: .semibold)).foregroundStyle(MailStyle.muted)
+      .padding(.horizontal, inset).frame(maxWidth: .infinity, alignment: .leading).frame(
+        height: 40)
+  }
+
   private var emptyTitle: String {
     if !m.query.isEmpty { return L("noResults") }
     if m.unreadOnly { return m.importantOnly ? L("noUnreadFlaggedMessages") : L("noUnreadMessages") }
@@ -250,11 +269,11 @@ struct MailList: View {
       let iconsOnly = area.size.width < 570
       HStack(spacing: iconsOnly ? 6 : 10) {
         VStack(alignment: .leading, spacing: 4) {
-          Text(m.unreadOnly ? L("unreadLabel") : (m.tag.isEmpty ? profile.displayFolder(m.folder) : m.tag))
+          Text(m.searchesProfile ? L("mailSearchResults") : (m.unreadOnly ? L("unreadLabel") : (m.tag.isEmpty ? profile.displayFolder(m.folder) : m.tag)))
             .font(.system(size: 23, weight: .bold)).lineLimit(1)
           HStack(spacing: 6) {
-            Text(profile.displayName).lineLimit(1).truncationMode(.middle)
-            if !["Отправленные", "Спам", "Корзина"].contains(m.folder) || !m.tag.isEmpty {
+            Text(m.searchesAll ? L("scopeAll") : profile.displayName).lineLimit(1).truncationMode(.middle)
+            if m.searchesProfile || !["Отправленные", "Спам", "Корзина"].contains(m.folder) || !m.tag.isEmpty {
               Text(MailStyle.count(m.mailCount + m.drafts.count, .email))
                 .fixedSize().padding(.horizontal, 5).padding(.vertical, 2)
                 .background(MailStyle.field, in: RoundedRectangle(cornerRadius: 4))
@@ -262,7 +281,7 @@ struct MailList: View {
           }.font(.system(size: 11, weight: .medium)).foregroundStyle(MailStyle.muted)
         }
         Spacer(minLength: 2)
-        if !m.unreadOnly && !m.inDrafts {
+        if !m.searchesProfile && !m.unreadOnly && !m.inDrafts {
           filterButton(L("conversations"), "bubble.left.and.bubble.right", active: m.prefs.grouped,
                        iconsOnly: iconsOnly, id: "group-threads", run: toggleThreads)
         }
@@ -272,7 +291,7 @@ struct MailList: View {
           anchor = nil
           m.resetList()
         }
-        if m.tag.isEmpty && m.folder == "Корзина" {
+        if !m.searchesProfile && m.tag.isEmpty && m.folder == "Корзина" {
           if m.purging.contains(profile.id) {
             ProgressView().controlSize(.small).accessibilityLabel(L("deletingTrash"))
               .help(L("deletingTrashPending"))
@@ -280,7 +299,7 @@ struct MailList: View {
             action(L("emptyTrash"), "trash", iconOnly: true, destructive: true) { m.confirmPurge(profile) }
           }
         }
-        if !m.unreadOnly && m.tag.isEmpty && !systemFolders.dropFirst().contains(m.folder) {
+        if !m.searchesProfile && !m.unreadOnly && m.tag.isEmpty && !systemFolders.dropFirst().contains(m.folder) {
           action(L("markAllAsRead"), "envelope.open", iconOnly: true) { m.readFolder = m.folder }
         }
       }.padding(.horizontal, inset).frame(width: area.size.width, height: area.size.height)
@@ -613,7 +632,7 @@ struct MailList: View {
     if !NSEvent.modifierFlags.intersection([.command, .shift, .control]).isEmpty {
       select(row)
     } else {
-      Task { await m.read(row) }
+      Task { await m.read(row, revealMember: m.searchesProfile) }
     }
   }
   private func selectionBox(_ all: Bool, partial: Bool = false, _ title: String, _ change: @escaping () -> Void)
@@ -720,6 +739,7 @@ struct MailList: View {
 private struct FolderSelectionScope: Hashable {
   let profile: UUID
   let folder, tag, query: String
+  let scope: MailSearchScope
   let important, unread: Bool
 }
 
@@ -730,7 +750,7 @@ private struct FolderSelectionMenu: View {
 
   var body: some View {
     let filtered = m.unreadOnly || !m.tag.isEmpty || !m.query.isEmpty || m.importantOnly
-    let select = filtered ? L("selectAllResults") : L("selectEntireFolder")
+    let select = m.searchesProfile ? L("selectWithoutDrafts") : filtered ? L("selectAllResults") : L("selectEntireFolder")
     let clear = L("clearSelection")
     let choices = m.checked.isEmpty && m.checkedDrafts.isEmpty ? [select] : [select, clear]
     ChoiceMenu(title: L("selectMessages"), choices: choices,
@@ -748,8 +768,10 @@ private struct FolderSelectionMenu: View {
         defer { if !Task.isCancelled { selecting = false } }
         do {
           let matches = try await m.call(request, [Int64].self)
-          guard !Task.isCancelled, m.selected == profile.id, m.folder == request.folder,
-                m.unreadOnly == request.unreadOnly, m.tag == request.tag, m.query == request.query,
+          guard !Task.isCancelled, m.selected == profile.id, !m.searchesAll,
+                m.searchesProfile == request.allFolders,
+                (m.searchesProfile || (m.folder == request.folder && m.unreadOnly == request.unreadOnly && m.tag == request.tag)),
+                m.query == request.query,
                 m.importantOnly == request.importantOnly else { return }
           m.checked = Set(matches)
           m.checkedDrafts = Set(m.drafts.map(\.id))

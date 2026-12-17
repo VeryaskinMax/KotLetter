@@ -13,6 +13,40 @@ type countedServer struct {
 	counts int
 }
 
+func TestServerFolderCounts(t *testing.T) {
+	c, probe := probeMailbox(t, 12, 0)
+	list := []folder{
+		{Remote: "Container"},
+		{Remote: "Gone", Local: "Shared", Selectable: true, Selected: true},
+		{Remote: "INBOX", Local: "Shared", Selectable: true},
+	}
+	var updates []progress
+	reportFolderCounts(list, c.messageCount, func(p progress) { updates = append(updates, p) })
+	if len(updates) != 2 || updates[0].Folder != "Gone" || updates[0].Counted ||
+		updates[1].Folder != "INBOX" || !updates[1].Counted || updates[1].Total != 12 {
+		t.Fatalf("expected failed STATUS followed by an unchecked folder: %+v", updates)
+	}
+	if probe.body.Load()+probe.sizes.Load()+probe.all.Load()+probe.flags.Load() != 0 {
+		t.Fatal("counting should not search or fetch mail")
+	}
+}
+
+func TestFolderSettingsUseServerInventory(t *testing.T) {
+	_, s, _ := setup(t)
+	if _, err := s.Exec("INSERT INTO inventory VALUES('INBOX', 54, 3), ('Junk', 0, 0), ('Gone', 8, 0)"); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := s.folderSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := settings["counts"].(map[string]int)
+	zero, found := counts["Junk"]
+	if len(counts) != 2 || counts["INBOX"] != 57 || !found || zero != 0 {
+		t.Fatalf("missing snapshot, zero, or incoming count confused: %v", counts)
+	}
+}
+
 func (c *countedServer) messageCount(box string) (int, error) {
 	c.counts++
 	return c.fixture.messageCount(box)

@@ -137,3 +137,11 @@
 "Сервер не поддерживает выборочное удаление по UID." = "The server does not support selective deletion by UID.";
 "UIDVALIDITY изменился. Обновите почту перед удалением." = "UIDVALIDITY has changed. Refresh mail before deleting.";
 "Сервер открыл корзину только для чтения." = "The server opened Trash as read-only.";
+"превышено время ожидания на сервере" = "the server timed out";
+"превышен допустимый размер письма" = "message exceeds the size limit";
+"сервер не нашёл письмо" = "message not found on the server";
+"сервер сообщил о повреждении данных" = "server reported corrupt data";
+"внутренняя ошибка сервера" = "internal server error";
+"сервер не смог получить письмо" = "server could not retrieve the message";
+"сервер отклонил запрос письма" = "server rejected the message request";
+"сервер временно не может выдать письмо" = "message temporarily unavailable on the server";

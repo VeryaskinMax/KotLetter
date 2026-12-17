@@ -174,8 +174,13 @@ private struct FolderState: Decodable {
   @Published var folder = "Входящие"
   @Published var tag = ""
   @Published private(set) var unreadOnly = false
-  var inDrafts: Bool { folder == "Черновики" && tag.isEmpty && !unreadOnly }
-  var groupList: Bool { prefs.grouped && !unreadOnly && !inDrafts }
+  @Published private(set) var searchScope: MailSearchScope = .profile
+  @Published private(set) var searchHits: [MailSearchHit] = []
+  @Published private(set) var searchWarning = ""
+  var searchesProfile: Bool { !query.isEmpty && searchScope != .folder }
+  var searchesAll: Bool { searchesProfile && searchScope == .all }
+  var inDrafts: Bool { !searchesProfile && folder == "Черновики" && tag.isEmpty && !unreadOnly }
+  var groupList: Bool { !searchesProfile && prefs.grouped && !unreadOnly && !inDrafts }
   @Published var importantOnly = false
   @Published var query = ""
   @Published var page = 1
@@ -414,6 +419,13 @@ private struct FolderState: Decodable {
     }
     timer?.tolerance = 1
   }
+  #if UI_TEST_HOST
+  // Tests that drive pollMail() explicitly must not also poll on wall-clock time.
+  func disableAutomaticPollingForTests() {
+    timer?.invalidate()
+    timer = nil
+  }
+  #endif
   func pollMail(now: ContinuousClock.Instant = .now) {
     guard !sleeping else { return }
     for p in prefs.profiles where p.configured && p.syncPaused != true {
@@ -586,7 +598,7 @@ private struct FolderState: Decodable {
       selected = value.profiles.first?.id
       if unreadOnly { unreadOnly = false; folder = "Входящие" }
       resetSelection()
-    }
+    } else if searchesAll { resetList() }
     try Vault.remove(p.key)
     let base = paths.root.appendingPathComponent("mail")
     let files =
@@ -680,13 +692,19 @@ private struct FolderState: Decodable {
   }
   func listRequest(_ action: String, _ p: Profile) -> Request {
     var r = request(action, p)
-    r.folder = folder
-    r.tag = tag
+    r.allFolders = searchesProfile
+    r.folder = searchesProfile ? "" : folder
+    r.tag = searchesProfile ? "" : tag
     r.query = query
-    r.unreadOnly = unreadOnly
+    r.unreadOnly = !searchesProfile && unreadOnly
     r.importantOnly = importantOnly
     r.group = groupList
     return r
+  }
+  func setSearchScope(_ scope: MailSearchScope) {
+    guard scope != searchScope else { return }
+    searchScope = scope
+    if !query.isEmpty { resetList() }
   }
   func search(_ text: String) {
     guard query != text else { return }
@@ -700,6 +718,8 @@ private struct FolderState: Decodable {
     resetList()
   }
   func resetList() {
+    searchHits = []
+    searchWarning = ""
     draftRange = nil
     checked = []
     checkedDrafts = []
@@ -776,6 +796,13 @@ private struct FolderState: Decodable {
       listLoading = false
       return
     }
+    if searchesProfile {
+      if !drafts.isEmpty { drafts = [] }
+      await refreshSearch(p, token: token)
+      return
+    }
+    if !searchHits.isEmpty { searchHits = [] }
+    if !searchWarning.isEmpty { searchWarning = "" }
     if inDrafts && !importantOnly {
       await reloadDrafts(p)
       guard token == generation else { return }
@@ -836,6 +863,99 @@ private struct FolderState: Decodable {
       }
     }
   }
+  // A single profile can page directly in SQLite. For a combined page ending
+  // at K, no item below rank K in its own profile can enter the result.
+  private func refreshSearch(_ active: Profile, token: Int) async {
+    searchWorker?.stop()
+    let combined = searchesAll
+    let profiles = combined ? prefs.profiles : [active]
+    let offset = combined ? (page - 1) * prefs.size : 0
+    let limit = pageCount * prefs.size
+    var matches: [MailSearchHit] = []
+    var count = 0
+    var failed: [String] = []
+    for p in profiles {
+      guard token == generation else { return }
+      var r = listRequest("mailView", p)
+      r.page = combined ? 1 : page
+      r.pageCount = combined ? lastPage : pageCount
+      let directory = draftURL(p, "new").deletingLastPathComponent()
+      let files = importantOnly ? [] : await draftIndex.list(in: directory, filter: r.query)
+      guard token == generation else { return }
+      if !files.isEmpty { r.draftTimes = files.map { Int64($0.date.timeIntervalSince1970) } }
+      let worker = SyncWorker()
+      searchWorker = worker
+      defer { if searchWorker === worker { searchWorker = nil } }
+      let unreadToken = beginUnreadRefresh(p)
+      do {
+        let view = try await call(r, MailViewResult.self, worker: worker)
+        guard token == generation else { return }
+        receiveUnread(view.counts, p, unreadToken)
+        let data = view.page
+        count += data.total + files.count
+        // Stable sort preserves local-first timestamp ties and the database's ID order.
+        for file in files.dropFirst(data.localStart ?? 0).prefix(data.localCount ?? 0) {
+          matches.append(MailSearchHit(owner: p.id, item: .draft(file)))
+        }
+        matches += data.items.map { MailSearchHit(owner: p.id, item: .letter($0)) }
+      } catch {
+        guard token == generation else { return }
+        if !combined { pageStatus = error.localizedDescription }
+        failed.append(p.displayName)
+      }
+    }
+    guard token == generation else { return }
+    let pages = max(1, (count + prefs.size - 1) / prefs.size)
+    if page > pages && failed.isEmpty {
+      page = pages
+      await refresh()
+      return
+    }
+    pageCount = min(pageCount, max(1, pages - page + 1))
+    matches.sort { $0.stamp > $1.stamp }
+    let visible = Array(matches.dropFirst(offset).prefix(limit))
+    if searchHits != visible { searchHits = visible }
+    // The selection model uses database IDs. Never feed it mixed accounts or drafts.
+    let selectable: [Letter] = combined ? [] : visible.compactMap {
+      if case .letter(let row) = $0.item, $0.folder != "Черновики" { return row }
+      return nil
+    }
+    if rows != selectable { rows = selectable }
+    searchWarning = combined && !failed.isEmpty ? L("incompleteSearch", failed.joined(separator: ", ")) : ""
+    if combined || failed.isEmpty { pageStatus = "" }
+    total = count
+    mailCount = count
+    remaining = 0
+    extending = false
+    listLoading = false
+  }
+
+  func openSearchHit(_ hit: MailSearchHit) async {
+    guard searchesProfile, searchHits.contains(where: { $0.id == hit.id }),
+          let owner = prefs.profiles.first(where: { $0.id == hit.owner }) else { return }
+    if selected != owner.id {
+      guard searchesAll else { return }
+      composing = false
+      opened = nil
+      thread = []
+      selected = owner.id
+      folder = hit.folder
+      tag = ""
+      unreadOnly = false
+    }
+    switch hit.item {
+    case .draft(let file):
+      guard FileManager.default.fileExists(atPath: draftURL(owner, file.id).path) else {
+        await refresh()
+        return
+      }
+      compose(savedKey: file.id)
+    case .letter(let row):
+      if hit.folder == "Черновики" { await editServerDraft(row) }
+      else { await read(row, revealMember: true) }
+    }
+  }
+
   private var unreadGeneration: [UUID: Int] = [:]
   private func beginUnreadRefresh(_ p: Profile) -> Int {
     let token = (unreadGeneration[p.id] ?? 0) + 1
@@ -1161,6 +1281,7 @@ private struct FolderState: Decodable {
         r.move = move
         stage = .worker
         r.inboxOnly = inboxOnly
+        r.retrySkipped = !scheduled && !inboxOnly && (source == .manual || source == .manualAll)
         r.backgroundPoll = source == .timer && !statuses.importing.contains(p.id)
         if let end = diagnostics.end, end > Date() { r.measureSync = true }
         if !inboxOnly {
@@ -1260,10 +1381,10 @@ private struct FolderState: Decodable {
         return false
       }
       await loadFolders(p)
-      if selected != p.id { await refreshUnread(p) }
-      if selected == p.id {
+      if selected != p.id && !searchesAll { await refreshUnread(p) }
+      if selected == p.id || searchesAll {
         await refresh()
-        if deferredSync[p.id] == nil {
+        if selected == p.id && deferredSync[p.id] == nil && !searchesProfile {
           if listLoading { listLoading = false }
           if rows.isEmpty && page > 1 && remaining > 0 && pageStatus.isEmpty {
             page = max(1, (total + drafts.count + prefs.size - 1) / prefs.size)
@@ -1563,7 +1684,7 @@ private struct FolderState: Decodable {
   }
 
   func editServerDraft(_ row: Letter) async {
-    guard let p = profile, inDrafts else { return }
+    guard let p = profile, inDrafts || (searchesProfile && row.LocalFolder == "Черновики") else { return }
     readerGeneration += 1
     let token = readerGeneration, revision = navigation
     let key = "server-\(row.id)"
@@ -1571,7 +1692,7 @@ private struct FolderState: Decodable {
       var r = request("editDraft", p)
       r.id = row.id
       let letter = try await call(r, Letter.self)
-      guard token == readerGeneration, navigation == revision, selected == p.id, inDrafts else { return }
+      guard token == readerGeneration, navigation == revision, selected == p.id, inDrafts || searchesProfile else { return }
       if FileManager.default.fileExists(atPath: draftURL(p, key).path) {
         compose(savedKey: key)
         return
@@ -1605,7 +1726,7 @@ private struct FolderState: Decodable {
     let dir = draftURL(p, "new").deletingLastPathComponent()
     let revision = navigation, filter = query
     let list = await draftIndex.list(in: dir, filter: filter)
-    guard selected == p.id, revision == navigation, folder == "Черновики", query == filter else { return }
+    guard selected == p.id, revision == navigation, inDrafts, query == filter else { return }
     if drafts != list { drafts = list }
     if !checkedDrafts.isEmpty { checkedDrafts.formIntersection(list.map(\.id)) }
   }

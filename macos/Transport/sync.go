@@ -25,6 +25,8 @@ type server interface {
 	markImportant(string, uint32, []uint32, bool) error
 }
 type progress struct {
+	Skipped       int `json:",omitempty"`
+	deferred      *deferredFetches
 	Timings       []syncTiming          `json:",omitempty"`
 	DraftIssue    string                `json:",omitempty"`
 	Move          *moveProgress         `json:",omitempty"`
@@ -40,11 +42,108 @@ type progress struct {
 	Processed     int
 	Folder        string
 }
+
+// One pass can visit the same UID on both the first page and the history scan.
+type deferredFetches struct {
+	ids         map[messageKey]bool
+	first       error
+	pending     []messageKey
+	consecutive int
+}
+type messageKey struct {
+	remote     string
+	valid, uid uint32
+}
+
+func (d *deferredFetches) reject(p plan, id uint32, err error) bool {
+	// UNAVAILABLE can refer to a single body. Probe subsequent messages,
+	// but stop on the third consecutive rejection during an outage.
+	if d == nil || d.consecutive >= 2 {
+		return false
+	}
+	info := detailFor(err)
+	if info.Command != "UID_FETCH" || info.Status != "NO" || info.State != "selected" ||
+		(info.Reason != "imap_no" && info.Reason != "timeout" && info.Reason != "unavailable") || info.Transport != "" {
+		return false
+	}
+	if d.ids == nil {
+		d.ids = make(map[messageKey]bool)
+	}
+	key := messageKey{p.folder.Remote, p.snap.valid, id}
+	if info.Code == "UNAVAILABLE" && info.Reason == "unavailable" && key.valid != 0 {
+		d.pending = append(d.pending, key)
+	} else if d.first == nil {
+		d.first = stepError("IMAP FETCH", id, err)
+	}
+	d.ids[key] = true
+	d.consecutive++
+	return true
+}
+
+// Wait for a successful download or the end of the pass. A run of three
+// rejections stops the pass before any of those UIDs become persistent.
+func (d *deferredFetches) confirm(s *store) error {
+	if len(d.pending) == 0 {
+		return nil
+	}
+	err := transaction(s.DB, func(tx *sql.Tx) error {
+		for _, k := range d.pending {
+			if _, err := tx.Exec(`INSERT OR REPLACE INTO skipped_fetch
+				SELECT ?1,?2,?3,unixepoch() WHERE EXISTS(SELECT 1 FROM folders WHERE remote=?1 AND valid=?2)
+				AND NOT EXISTS(SELECT 1 FROM messages WHERE remote=?1 AND valid=?2 AND uid=?3)`, k.remote, k.valid, k.uid); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		d.pending = nil
+	}
+	return err
+}
+
 type plan struct {
+	skipped  map[uint32]bool
 	folder   folder
 	snap     snapshot
 	missing  []uint32
 	baseline uint32
+}
+
+// Reconcile skips against the server snapshot, never against page membership.
+// A reused checkpoint cannot be used as evidence of expunge.
+func (p *plan) readSkipped(tx *sql.Tx) error {
+	rows, err := tx.Query("SELECT valid,uid FROM skipped_fetch WHERE remote=?", p.folder.Remote)
+	if err != nil {
+		return err
+	}
+	var stale []messageKey
+	for rows.Next() {
+		var valid, uid uint32
+		if err := rows.Scan(&valid, &uid); err != nil {
+			rows.Close()
+			return err
+		}
+		_, found := slices.BinarySearch(p.snap.ids, uid)
+		if valid != p.snap.valid || (!found && !p.snap.reused) {
+			stale = append(stale, messageKey{p.folder.Remote, valid, uid})
+			continue
+		}
+		if p.skipped == nil {
+			p.skipped = make(map[uint32]bool)
+		}
+		p.skipped[uid] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	for _, k := range stale {
+		if _, err := tx.Exec("DELETE FROM skipped_fetch WHERE remote=? AND valid=? AND uid=?", k.remote, k.valid, k.uid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *store) prepare(f folder, snap snapshot) (plan, error) {
@@ -77,6 +176,9 @@ func (s *store) prepare(f folder, snap snapshot) (plan, error) {
 			if _, e := tx.Exec("UPDATE folders SET valid=?,baseline=? WHERE remote=?", snap.valid, p.baseline, f.Remote); e != nil {
 				return e
 			}
+		}
+		if e := p.readSkipped(tx); e != nil {
+			return e
 		}
 		rows, e := tx.Query(`SELECT uid,seen,coalesce(json_extract(content,'$.Version'),0),
 			EXISTS(SELECT 1 FROM seen_queue WHERE message=messages.id),coalesce(i.marked,0),coalesce(i.dirty,0)
@@ -223,6 +325,9 @@ func (s *store) download(r request, c server, p plan, ids []uint32, initial bool
 			src, stamp, e = fetchForSync(c, p, id, e, report)
 		}
 		if e != nil {
+			if state.deferred.reject(p, id, e) {
+				continue
+			}
 			return stepError("IMAP FETCH", id, fetchFailure(e, p.folder.Local))
 		}
 		if src == nil {
@@ -251,6 +356,12 @@ func (s *store) download(r request, c server, p plan, ids []uint32, initial bool
 			return stepError("Запись в SQLite", id, atStage(e, "storage", "", p.folder.Local, nil))
 		}
 		state.Processed++
+		if state.deferred != nil {
+			state.deferred.consecutive = 0
+			if err := state.deferred.confirm(s); err != nil {
+				return err
+			}
+		}
 		state.Folder = p.folder.Local
 		if i == 0 || state.Processed%10 == 0 || i == len(ids)-1 {
 			if e = s.reportSaved(state, report); e != nil {
@@ -266,7 +377,20 @@ func (s *store) reportSaved(state *progress, report func(progress)) error {
 	if e := s.QueryRow("SELECT count(*) FROM messages WHERE remote IN (SELECT remote FROM folders WHERE selected=1 AND selectable=1 AND present=1)").Scan(&state.Loaded); e != nil {
 		return e
 	}
-	report(*state)
+	return s.reportProgress(*state, report)
+}
+
+// Total in the planner is always the raw server count. Subtract only on a
+// copy so successive progress reports cannot repeatedly deduct the same UID.
+func (s *store) reportProgress(p progress, report func(progress)) error {
+	if p.Counted {
+		if err := s.QueryRow(`SELECT count(*) FROM skipped_fetch k JOIN folders f ON f.remote=k.remote AND f.valid=k.valid
+			WHERE f.selected AND f.selectable AND f.present`).Scan(&p.Skipped); err != nil {
+			return err
+		}
+		p.Total = max(0, p.Total-p.Skipped)
+	}
+	report(p)
 	return nil
 }
 
@@ -275,6 +399,9 @@ func (s *store) reportSaved(state *progress, report func(progress)) error {
 func (p plan) candidates(local string, limit int) []uint32 {
 	keep := make([]uint32, 0, min(len(p.snap.ids), limit))
 	for _, uid := range slices.Backward(p.snap.ids) {
+		if p.skipped[uid] {
+			continue
+		}
 		mapped := p.folder.Local
 		if strings.EqualFold(p.folder.Remote, "INBOX") && uid > p.baseline {
 			mapped = systemFolders[0]
@@ -360,7 +487,7 @@ func (s *store) mergedWindow(c server, list []folder, r request, limit int, repo
 		window := folderWindow{valid: snap.valid, uids: make(map[uint32]bool)}
 		// prepare has already applied the flags. With no bodies to fetch
 		// we never need to select this mailbox again in the download loop.
-		if len(p.missing) == 0 {
+		if len(p.missing) == 0 || (!r.RetrySkipped && len(p.missing) == len(p.skipped)) {
 			p.snap.unread, p.snap.flagged = nil, nil
 			window.ready = &p
 		} else {
@@ -425,7 +552,9 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 		r.timings.add("FILE_SENT", "", started)
 	}
 
-	state := progress{}
+	// Destructive folder operations also use download and must remain
+	// fail-fast. Enable deferral only for ordinary synchronization.
+	state := progress{deferred: &deferredFetches{}}
 	if drafts, ok := c.(draftMailbox); ok && !inboxOnly && !importing && r.DraftOwner != "" {
 		started := time.Now()
 		if err := s.syncDrafts(r.DraftOwner, list, drafts); err != nil {
@@ -452,7 +581,9 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 			state.Total += n
 		}
 		state.Counted = true
-		report(state)
+		if err := s.reportProgress(state, report); err != nil {
+			return err
+		}
 	}
 	if r.Size <= 0 || r.Size > 200 {
 		r.Size = 100
@@ -563,6 +694,12 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 		// Outside the displayed folder, also fetch a batch of new mail each cycle.
 		newBudget := r.Size
 		for _, id := range p.missing {
+			if p.skipped[id] {
+				if r.RetrySkipped {
+					pageUIDs = append(pageUIDs, id)
+				}
+				continue
+			}
 			local := f.Local
 			if strings.EqualFold(f.Remote, "INBOX") && id > p.baseline {
 				local = systemFolders[0]
@@ -579,6 +716,7 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 			backlog = append(backlog, f)
 		}
 		started := time.Now()
+		before := len(state.deferred.ids)
 		e = s.download(r, c, p, pageUIDs, importing, &state, report)
 		r.timings.add("DOWNLOAD", f.Remote, started)
 		if ready == nil {
@@ -587,7 +725,7 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 		if e != nil {
 			return e
 		}
-		if scanErr == nil {
+		if scanErr == nil && len(state.deferred.ids) == before {
 			if _, e = s.Exec("DELETE FROM move_scan WHERE remote=?", f.Remote); e != nil {
 				return e
 			}
@@ -603,6 +741,11 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 		p, err := s.prepare(f, snap)
 		if err != nil {
 			return stepError("Сверка загруженных писем", 0, err)
+		}
+		if len(state.deferred.ids) > 0 || len(p.skipped) > 0 {
+			p.missing = slices.DeleteFunc(p.missing, func(uid uint32) bool {
+				return p.skipped[uid] || state.deferred.ids[messageKey{f.Remote, snap.valid, uid}]
+			})
 		}
 		if err = s.download(r, c, p, p.missing, true, &state, report); err != nil {
 			return err
@@ -625,9 +768,8 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 	state.Folder = ""
 	state.Counted = true
 	state.Checkpoints = checkpoints
-	if importing && state.Loaded != state.Total {
-		// Keep polling until the initial import has really completed.
-		state.Inbox = nil
+	if err := state.deferred.confirm(s); err != nil {
+		return err
 	}
 	// Each production sync has a private, single-connection worker. Include
 	// any writes made by a previous interrupted attempt on the same connection.
@@ -637,10 +779,21 @@ func (s *store) synchronize(r request, c server, report func(progress)) error {
 			state.Unchanged = idle
 		}
 	}
-	if e = s.reportSaved(&state, report); e != nil {
+	// A skipped UID is neither a local message nor outstanding download work.
+	var complete bool
+	if e = s.reportSaved(&state, func(final progress) {
+		complete = final.Loaded == final.Total
+		if importing && !complete {
+			final.Inbox = nil
+		}
+		report(final)
+	}); e != nil {
 		return e
 	}
-	if importing && filingErr == nil && state.Loaded == state.Total {
+	if state.deferred.first != nil {
+		return state.deferred.first
+	}
+	if importing && filingErr == nil && complete {
 		_, e = s.Exec("DELETE FROM initial_import")
 		return e
 	}

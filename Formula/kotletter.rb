@@ -1,9 +1,9 @@
 class Kotletter < Formula
   desc "Native macOS email client for multiple IMAP accounts"
   homepage "https://github.com/VeryaskinMax/KotLetter"
-  url "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.1.1/KotLetter-1.1.1-source.zip"
-  version "1.1.1"
-  sha256 "cde0655109d5986aeae614f56d5f99d6f954d337ffe73cafe4e3f1d25c9b08c0"
+  url "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.0/KotLetter-1.2.0-source.zip"
+  version "1.2.0"
+  sha256 "a9d1856d23ad94d817023fe4f4fd6caae85c2efd2070b59a309a45d5a6a69b70"
   license "MIT"
 
   depends_on "go" => :build
@@ -21,7 +21,7 @@ class Kotletter < Formula
     ENV.delete("KOTLETTER_GOOGLE_CLIENT_ID")
     ENV.delete("KOTLETTER_MICROSOFT_CLIENT_ID")
     system "sh", "macos/build.sh"
-    libexec.install "macos/.build/KotLetter.app"
+    libexec.install "macos/.build/products.noindex/KotLetter.app"
     (bin/"kotletter").write <<~SH
       #!/bin/sh
       exec /usr/bin/open "#{opt_libexec}/KotLetter.app" "$@"

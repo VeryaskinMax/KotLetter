@@ -64,6 +64,7 @@ func openStore(r request) (*store, error) {
    digest TEXT NOT NULL DEFAULT '', pending_mid TEXT NOT NULL DEFAULT '', pending_uid INTEGER NOT NULL DEFAULT 0, pending_digest TEXT NOT NULL DEFAULT '',
    retire INTEGER NOT NULL DEFAULT 0);
  CREATE UNIQUE INDEX IF NOT EXISTS draft_identity ON draft_links(remote,valid,uid) WHERE uid>0;
+ CREATE TABLE IF NOT EXISTS skipped_fetch(remote TEXT NOT NULL, valid INTEGER NOT NULL, uid INTEGER NOT NULL, refused_at INTEGER NOT NULL, PRIMARY KEY(remote,valid,uid)) WITHOUT ROWID;
  CREATE TABLE IF NOT EXISTS inventory(remote TEXT PRIMARY KEY, history INTEGER NOT NULL, incoming INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,remote TEXT NOT NULL,valid INTEGER NOT NULL,uid INTEGER NOT NULL,thread TEXT NOT NULL,stamp INTEGER NOT NULL,sender TEXT NOT NULL,subject TEXT NOT NULL,seen INTEGER NOT NULL,content TEXT NOT NULL,local_override TEXT, pending TEXT NOT NULL DEFAULT '',UNIQUE(remote,valid,uid));
  CREATE INDEX IF NOT EXISTS message_placement ON messages(local_override,remote);
@@ -151,6 +152,32 @@ func (s *store) saveCatalog(list []folder, confirm, initial bool, keep, discard 
 		return nil
 	})
 }
+
+// Inventory records the last server snapshot, including messages not yet
+// downloaded. A missing snapshot is different from an empty folder.
+func (s *store) folderSettings() (map[string]any, error) {
+	list, err := s.folders()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Query(`SELECT remote, history + incoming FROM inventory
+		JOIN folders USING(remote) WHERE present AND selectable`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := make(map[string]int)
+	for rows.Next() {
+		var name string
+		var n int
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, err
+		}
+		counts[name] = n
+	}
+	return map[string]any{"folders": list, "counts": counts}, rows.Err()
+}
+
 func (s *store) folders() ([]folder, error) {
 	rows, e := s.Query("SELECT remote,local,delimiter,selectable,selected FROM folders WHERE present=1 ORDER BY lower(remote)!='inbox',remote")
 	if e != nil {
@@ -169,7 +196,11 @@ func (s *store) folders() ([]folder, error) {
 }
 func (s *store) insert(f folder, valid, uid uint32, m letter, pending, local string) error {
 	return transaction(s.DB, func(tx *sql.Tx) error {
-		return insertLetter(tx, f, valid, uid, m, pending, local)
+		if err := insertLetter(tx, f, valid, uid, m, pending, local); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM skipped_fetch WHERE remote=? AND valid=? AND uid=?", f.Remote, valid, uid)
+		return err
 	})
 }
 func insertLetter(tx *sql.Tx, f folder, valid, uid uint32, m letter, pending, local string) error {
@@ -231,8 +262,13 @@ func insertLetter(tx *sql.Tx, f folder, valid, uid uint32, m letter, pending, lo
 }
 
 // Drafts have their own reconciliation by explicit draft links.
+// A cleared query must never broaden a list or bulk selection.
+func (r request) searchesProfile() bool {
+	return r.AllFolders && r.Query != ""
+}
+
 func (s *store) mergeLabels(r request) bool {
-	return s.gmail && (r.UnreadOnly || r.Tag != "" || r.Folder != systemFolders[2])
+	return s.gmail && (r.searchesProfile() || r.UnreadOnly || r.Tag != "" || r.Folder != systemFolders[2])
 }
 
 func (s *store) pageFilter(r request) (string, []any) {
@@ -241,7 +277,13 @@ func (s *store) pageFilter(r request) (string, []any) {
 	filter := `(m.local_override=?1 OR (m.local_override IS NULL AND
 		m.remote IN (SELECT remote FROM folders WHERE local=?1)))`
 	args := []any{r.Folder}
-	if r.UnreadOnly {
+	if r.searchesProfile() {
+		filter, args = "1", nil
+		if r.Action == "folderIDs" {
+			// Drafts have a separate editor and deletion workflow.
+			filter, args = "coalesce(m.local_override,f.local)<>?", []any{systemFolders[2]}
+		}
+	} else if r.UnreadOnly {
 		filter = "m.seen=0 AND coalesce(m.local_override,f.local) NOT IN (?,?,?)"
 		args = []any{systemFolders[2], systemFolders[3], systemFolders[4]}
 	} else if r.Tag != "" {
@@ -342,7 +384,7 @@ func (s *store) page(r request) (any, error) {
 	}
 	offset, limit := (r.Page-1)*r.Size, r.Size*max(1, r.PageCount)
 	var localStart, localCount int
-	if r.Folder == systemFolders[2] && r.Tag == "" && !r.ImportantOnly && !r.UnreadOnly && len(r.DraftTimes) > 0 {
+	if (r.searchesProfile() || r.Folder == systemFolders[2]) && r.Tag == "" && !r.ImportantOnly && !r.UnreadOnly && len(r.DraftTimes) > 0 {
 		times, err := json.Marshal(r.DraftTimes)
 		if err != nil {
 			return nil, err
@@ -409,7 +451,7 @@ func (s *store) page(r request) (any, error) {
 		if e = rows.Scan(&m.ID, &m.Subject, &m.Date, &m.Seen, &ids, &threadIDs, &m.Flagged, &m.Sender, &m.Address, &m.Body, &m.HasFiles, &tags, &m.Count, &m.FromSent, &m.To, &m.CC, &m.ParentID, &m.LocalFolder); e != nil {
 			return nil, e
 		}
-		if !r.UnreadOnly {
+		if !r.UnreadOnly && !r.searchesProfile() {
 			m.LocalFolder = ""
 		}
 		if e = json.Unmarshal([]byte(ids), &m.Members); e != nil {
@@ -444,8 +486,12 @@ func (s *store) page(r request) (any, error) {
 	missing := 0
 	if r.Query == "" && r.Tag == "" && !r.ImportantOnly && !r.UnreadOnly {
 		e = s.QueryRow(`SELECT coalesce(sum(
-          CASE WHEN f.local=?1 THEN max(0,i.history-(SELECT count(*) FROM messages m WHERE m.remote=f.remote AND m.valid=f.valid AND (lower(f.remote)!='inbox' OR m.uid<=f.baseline))) ELSE 0 END +
-          CASE WHEN ?1='Входящие' AND lower(f.remote)='inbox' THEN max(0,i.incoming-(SELECT count(*) FROM messages m WHERE m.remote=f.remote AND m.valid=f.valid AND m.uid>f.baseline)) ELSE 0 END),0)
+          CASE WHEN f.local=?1 THEN max(0,i.history-
+          (SELECT count(*) FROM skipped_fetch k WHERE k.remote=f.remote AND k.valid=f.valid AND (lower(f.remote)!='inbox' OR k.uid<=f.baseline))-
+          (SELECT count(*) FROM messages m WHERE m.remote=f.remote AND m.valid=f.valid AND (lower(f.remote)!='inbox' OR m.uid<=f.baseline))) ELSE 0 END +
+          CASE WHEN ?1='Входящие' AND lower(f.remote)='inbox' THEN max(0,i.incoming-
+          (SELECT count(*) FROM skipped_fetch k WHERE k.remote=f.remote AND k.valid=f.valid AND k.uid>f.baseline)-
+          (SELECT count(*) FROM messages m WHERE m.remote=f.remote AND m.valid=f.valid AND m.uid>f.baseline)) ELSE 0 END),0)
           FROM folders f JOIN inventory i USING(remote) WHERE f.selected AND f.present AND f.selectable`, r.Folder).Scan(&missing)
 	}
 	result := map[string]any{"items": list, "total": total, "mailCount": mailCount, "remaining": missing}
@@ -570,7 +616,7 @@ const collapsedContent = `json_object(
   'Date',m.stamp,'Body',substr(ltrim(json_extract(m.content,'$.Body'),char(9,10,13,32)),1,512))`
 
 const cardState = `,m.seen,EXISTS(SELECT 1 FROM importance WHERE message=m.id AND marked=1),
-  (f.local='Отправленные'),(SELECT json_group_array(name) FROM tags WHERE message=m.id) `
+  (f.local='Отправленные'),(SELECT json_group_array(name) FROM tags WHERE message=m.id),coalesce(m.local_override,f.local) `
 
 func (s *store) readThread(id int64, compact bool) ([]letter, error) {
 	content := "m.content"
@@ -602,9 +648,9 @@ func (s *store) readCards(query string, id int64) ([]letter, error) {
 	for rows.Next() {
 		var key int64
 		var raw sql.RawBytes
-		var tags string
+		var tags, folder string
 		var seen, flagged, fromSent bool
-		if e = rows.Scan(&key, &raw, &seen, &flagged, &fromSent, &tags); e != nil {
+		if e = rows.Scan(&key, &raw, &seen, &flagged, &fromSent, &tags, &folder); e != nil {
 			return nil, e
 		}
 		var m letter
@@ -612,6 +658,7 @@ func (s *store) readCards(query string, id int64) ([]letter, error) {
 			return nil, e
 		}
 		m.ID = key
+		m.LocalFolder = folder
 		m.FromSent = fromSent
 		m.Recipients = mailAddresses(m.To)
 		m.Copies = mailAddresses(m.CC)

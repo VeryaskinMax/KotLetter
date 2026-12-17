@@ -10,7 +10,6 @@ bundle=KotLetterVault.xpc
 host=ru.kotletter.desktop
 sources="Sources/KotLetter/VaultIPC.swift Sources/KotLetter/VaultStore.swift Sources/Vault/Service.swift"
 plist=Sources/Vault/Info.plist
-mkdir -p .build/cache/swift
 
 hash_code() {
   hash=$(codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p')
@@ -32,7 +31,7 @@ compile_vault() {
   sed "s/ru.kotletter.desktop/$host/" "$plist" > "$out/$bundle/Contents/Info.plist"
   write_vault_pin "$out/VaultPin.swift"
   swiftc -D VAULT_SERVICE "$@" -parse-as-library -swift-version 5 -O -whole-module-optimization \
-    -target "$(uname -m)-apple-macos14.0" -module-cache-path "$PWD/.build/cache/swift" \
+    -target "$(uname -m)-apple-macos14.0" -module-cache-path "$out/swift-cache" \
     $sources "$out/VaultPin.swift" -o "$out/$bundle/Contents/MacOS/KotLetterVault"
   codesign --force --options runtime --timestamp=none --sign "$identity" "$out/$bundle"
   check_vault "$out/$bundle"
@@ -49,7 +48,10 @@ case "$1" in
       exit 1
     fi
     stage=$(mktemp -d "$config/.vault-XXXXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    trap 'exit 1' HUP INT TERM
     compile_vault "$stage"
+    rm -rf "$stage/swift-cache"
     shasum -a 256 $sources "$plist" > "$stage/sources.sha256"
     hash_code "$stage/$bundle" > "$stage/cdhash"
     mv -n "$stage" "$cache"

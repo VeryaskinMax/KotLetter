@@ -14,7 +14,7 @@ import (
 // All list, selection and badge queries share the same shadow set. Never merge
 // messages merely because their subjects or addressees happen to coincide.
 func (s *store) excludeDraftCopies(r *request) error {
-	if r.Folder != systemFolders[2] || r.Tag != "" || r.UnreadOnly {
+	if !r.searchesProfile() && (r.Folder != systemFolders[2] || r.Tag != "" || r.UnreadOnly) {
 		return nil
 	}
 	r.Group = false

@@ -128,6 +128,16 @@ func TestUIBridge(t *testing.T) {
 		_, e = f.WriteString("p")
 		f.Close()
 		value = true
+	case "serverFolderCounts":
+		// Leave time to edit the mapping while the first STATUS is outstanding.
+		time.Sleep(2 * time.Second)
+		reportFolderCounts(r.Folders, func(name string) (int, error) {
+			if c.boxes[name] == nil {
+				return 0, connectionError
+			}
+			return c.messageCount(name)
+		}, func(p progress) { enc.Encode(progressResponse(p)) })
+		value = true
 	case "smtp", "imap", "checkFolders":
 		if r.Secret.Login != "anna" || r.Secret.Password != "fixture" {
 			e = loginError
@@ -136,6 +146,19 @@ func TestUIBridge(t *testing.T) {
 		} else {
 			value = true
 		}
+	case "newFolder", "renameFolder", "reparentFolder":
+		// Record the server boundary without sending folder commands over IMAP.
+		if r.Endpoint.Host != "pause.example.test" || r.Secret.Login != "anna" {
+			e = connectionError
+			break
+		}
+		f, err := os.OpenFile(filepath.Join(r.Root, r.Profile+"-folder-edits"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, e = fmt.Fprintln(f, r.Action, r.Folder, r.Target, r.Name)
+		f.Close()
+		value = true
 	case "discover":
 		list, _ := c.folders()
 		list = append(list, folder{"Container", "Container", "/", false, false}, folder{"Container/Team", "Container/Team", "/", true, true})
@@ -219,7 +242,9 @@ func TestUIBridge(t *testing.T) {
 				t.Fatal(err)
 			}
 			kind := "f"
-			if r.InboxOnly {
+			if r.RetrySkipped {
+				kind = "m"
+			} else if r.InboxOnly {
 				kind = "i"
 			}
 			_, e = f.WriteString(kind)
