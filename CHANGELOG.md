@@ -1,4 +1,8 @@
-# KotLetter 1.2.1
+# KotLetter 1.2.2
+
+- Sparkle now uses the language you selected in KotLetter for update dialogs, even when macOS uses another language. The change takes effect after you install 1.2.2.
+
+## KotLetter 1.2.1
 
 - Click the version number in the toolbar or General settings to download a signed update and restart KotLetter. Install this release manually from the DMG to enable future in-app updates.
 - The updater checks the signed feed, release version, archive signature and architecture. KotLetter saves pending draft edits and checks for active sends before restarting.

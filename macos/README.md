@@ -40,7 +40,7 @@ Increase both the marketing version and build number for each release. Run `./bu
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.1-arm64.dmg
+./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.2-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

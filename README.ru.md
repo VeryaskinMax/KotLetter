@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Почтовый клиент для macOS с локальным поиском и отдельной папкой входящих для каждого профиля IMAP.</p>
-<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.1">Релиз 1.2.1</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.2">Релиз 1.2.2</a> · <a href="LICENSE">MIT</a></p>
 
 ![Два тестовых профиля, список входящих и переписка из трёх писем в KotLetter](docs/screenshots/inbox-ru.png)
 
@@ -11,7 +11,7 @@ KotLetter подключается напрямую к вашим почтовы
 
 **macOS 14 и новее · Apple Silicon · Русский и английский языки**
 
-[Скачать DMG 1.2.1](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.1/KotLetter-1.2.1-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.1/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
+[Скачать DMG 1.2.2](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.2/KotLetter-1.2.2-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.2/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
 
 ### Первый запуск из DMG
 
@@ -20,7 +20,7 @@ KotLetter подключается напрямую к вашим почтовы
 1. Скачайте DMG и `SHA256SUMS` из одного релиза. В папке с обоими файлами выполните команду ниже. Продолжайте, только если увидите `OK` и доверяете источнику. Контрольная сумма подтверждает совпадение файла с опубликованной сборкой.
 
    ```sh
-   grep '  KotLetter-1.2.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.2.2-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Закройте запущенную копию KotLetter, откройте образ, перетащите **KotLetter** в **«Программы»** и запустите оттуда.

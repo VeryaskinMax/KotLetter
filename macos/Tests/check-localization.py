@@ -2,6 +2,7 @@
 from collections import Counter
 import json
 from pathlib import Path
+import plistlib
 import re
 import sys
 
@@ -60,6 +61,11 @@ cases = re.search(r"enum AppLanguage[^{]+\{\s*case ([^\n]+)", language_source).g
 languages = {s.strip() for s in cases.split(",")}
 available = {p.stem for p in RESOURCES.glob("*.lproj")}
 report("Mismatch between AppLanguage and Resources", available ^ languages)
+
+# The updater runs in its own process. Its main bundle controls Sparkle's language.
+updater = plistlib.loads((ROOT / "Sources/Updater/Info.plist").read_bytes())
+report("Mismatch between AppLanguage and updater localizations",
+       languages ^ set(updater.get("CFBundleLocalizations", [])))
 
 ui = check_table("Localizable")
 worker = check_table("Worker")

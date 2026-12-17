@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key>
+<array>
+  <string>en</string>
+  <string>ru</string>
+</array>
 <key>CFBundleIdentifier</key><string>ru.kotletter.desktop.updater</string>
 <key>CFBundleExecutable</key><string>KotLetterUpdater</string>
 <key>CFBundleName</key><string>KotLetter</string>

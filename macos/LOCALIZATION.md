@@ -14,4 +14,6 @@ English is the default even when macOS uses another language. The choice is save
 
 Create a new `Resources/<code>.lproj` with both translated tables. Register its code in the `AppLanguage` case list, add the native language name, and define its plural rules. Add regression tests for its dates, counts and diagnostics. The settings menu and both builds discover registered languages automatically. Keep English as the fallback.
 
+Add the same code to `CFBundleLocalizations` in `Sources/Updater/Info.plist`. The updater runs in a separate process. macOS uses its supported languages to select Sparkle’s translations for the language passed by KotLetter. Check the install and relaunch buttons with the system set to a different language.
+
 The UI test host uses Russian for existing accessibility scenarios. Pass `-KotLetterLanguage en` to launch an English fixture. Use temporary profiles only.
