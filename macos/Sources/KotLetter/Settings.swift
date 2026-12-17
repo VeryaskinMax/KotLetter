@@ -223,7 +223,7 @@ struct GeneralPanel: View {
             case .current:
               Text(L("releaseCurrent", ReleaseInfo.version)).foregroundStyle(MailStyle.muted)
             case .available(let version):
-              Link(L("releaseAvailable", version.name), destination: version.page)
+              UpdateButton(version: version, compact: false)
             case .failed:
               Text(L("releaseCheckFailed")).foregroundStyle(.red)
             }

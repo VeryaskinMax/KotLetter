@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Почтовый клиент для macOS с локальным поиском и отдельной папкой входящих для каждого профиля IMAP.</p>
-<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.0">Релиз 1.2.0</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.1">Релиз 1.2.1</a> · <a href="LICENSE">MIT</a></p>
 
 ![Два тестовых профиля, список входящих и переписка из трёх писем в KotLetter](docs/screenshots/inbox-ru.png)
 
@@ -11,7 +11,7 @@ KotLetter подключается напрямую к вашим почтовы
 
 **macOS 14 и новее · Apple Silicon · Русский и английский языки**
 
-[Скачать DMG 1.2.0](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.0/KotLetter-1.2.0-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.0/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
+[Скачать DMG 1.2.1](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.1/KotLetter-1.2.1-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.1/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
 
 ### Первый запуск из DMG
 
@@ -20,7 +20,7 @@ KotLetter подключается напрямую к вашим почтовы
 1. Скачайте DMG и `SHA256SUMS` из одного релиза. В папке с обоими файлами выполните команду ниже. Продолжайте, только если увидите `OK` и доверяете источнику. Контрольная сумма подтверждает совпадение файла с опубликованной сборкой.
 
    ```sh
-   grep '  KotLetter-1.2.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.2.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Закройте запущенную копию KotLetter, откройте образ, перетащите **KotLetter** в **«Программы»** и запустите оттуда.
@@ -41,7 +41,7 @@ kotletter
 
 ### Обновления
 
-Начиная с версии 1.1.1, открытый KotLetter раз в сутки проверяет стабильные релизы на GitHub. Отключить проверку можно в **Настройки → Общие**, сохранив изменения. Для ручной проверки выберите **KotLetter → Проверить обновления…**. Токен не нужен. Страница релиза открывается по вашему запросу. Приложение ничего не скачивает и не устанавливает в фоне.
+Начиная с версии 1.1.1, открытый KotLetter раз в сутки проверяет стабильные релизы на GitHub. Отключить проверку можно в **Настройки → Общие**, сохранив изменения. Для ручной проверки выберите **KotLetter → Проверить обновления…**. Токен не нужен. В сборке со Sparkle нажмите номер новой версии в верхней панели или в настройках, подтвердите загрузку, затем установку и перезапуск. Выпущенная версия 1.2.0 и сборки без Sparkle открывают страницу релиза. Первую сборку со Sparkle установите вручную из DMG версии 1.2.1 или новее. Создавать ключи не нужно. Открытый ключ для проверки обновлений уже встроен в приложение.
 
 - **DMG** — скачайте и проверьте новый образ, закройте KotLetter и замените приложение в «Программах». Для перехода с 1.1.0 скачайте обновление со [страницы релизов](https://github.com/VeryaskinMax/KotLetter/releases/latest).
 - **Homebrew** — закройте KotLetter, выполните `brew update`, затем `brew upgrade --build-from-source veryaskinmax/kotletter/kotletter`.

@@ -7,6 +7,18 @@ import Foundation
     precondition(latest > StableVersion("1.9.99")!)
     precondition(latest < StableVersion("2.0.0")!)
     precondition(latest.page.absoluteString == "https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.10.0")
+    precondition(latest.feed.absoluteString == "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.10.0/appcast.xml")
+    #if arch(arm64)
+    let arch = "arm64"
+    #else
+    let arch = "x86_64"
+    #endif
+    let file = URL(string: "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.10.0/KotLetter-1.10.0-\(arch).zip")!
+    precondition(latest.matchesUpdate(displayVersion: "1.10.0", file: file))
+    precondition(!latest.matchesUpdate(displayVersion: "1.10.1", file: file))
+    precondition(!latest.matchesUpdate(displayVersion: "1.10.0", file: nil))
+    precondition(!latest.matchesUpdate(displayVersion: "1.10.0", file: URL(string: "https://example.org/update.zip")))
+    precondition(!latest.matchesUpdate(displayVersion: "1.10.0", file: latest.feed))
     for bad in ["", "v1.1.1", "1.1", "1.2.3.4", "1.02.3", "1.2.3-rc1", "1.-1.0", "1.2.3?url=x",
                 "1..2.3", "1.2.3/..", "1.2.9999999999999999999999999"] {
       precondition(StableVersion(bad) == nil)
@@ -25,6 +37,19 @@ import Foundation
       precondition(parse(json.replacingOccurrences(of: "\"\(field)\":false", with: "\"\(field)\":true")) == nil)
     }
     precondition(parse("{}") == nil && parse("bad data") == nil)
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let model = MailModel(paths: Locations(root: root, attachments: root.appendingPathComponent("attachments")))
+    let pending = root.appendingPathComponent("pending.json")
+    model.sendingDrafts.insert(pending)
+    precondition(!model.prepareForUpdate())
+    model.sendingDrafts.remove(pending)
+    model.composer.edit(Draft(), at: pending) {}
+    precondition(model.prepareForUpdate() && FileManager.default.fileExists(atPath: pending.path))
+    model.composer.edit(Draft(), at: pending.appendingPathComponent("impossible")) {}
+    precondition(!model.prepareForUpdate())
+    print("PASS update guards for sending, pending draft and failed save")
 
     let suite = "KotLetterReleaseTests." + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!

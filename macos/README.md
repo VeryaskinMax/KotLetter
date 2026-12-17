@@ -29,10 +29,18 @@ For local development with a persistent signing identity, read [identity.sh](Pac
 
 If your own OAuth registrations require client IDs, set `KOTLETTER_GOOGLE_CLIENT_ID` or `KOTLETTER_MICROSOFT_CLIENT_ID` at build time. Those values are visible in the resulting app. Never supply a client secret through them.
 
+## Signed updates
+
+The updater is optional and tied to the official GitHub repository. Source and Homebrew builds without an enrolled key keep the release link. For the release signer, run `sh Packaging/prepare-sparkle.sh` once after configuring the signing identity and Vault. This stores a separate Ed25519 key in Keychain and writes its public part to `Signing/sparkle.pub`. Back up the signing key securely. Forks need their own feed and release URLs.
+
+The build verifies the SHA-256 of Sparkle 2.11.0. Set `KOTLETTER_SPARKLE_ARCHIVE` to an absolute local path to supply the tar.xz offline. Only the nested updater helper disables library validation. KotLetter verifies its code signature and nested code before launch.
+
+Increase both the marketing version and build number for each release. Run `./build.sh`, `sh Tests/sparkle.sh` and `sh Packaging/package-update.sh .build/update-X.Y.Z` from this directory. Attach the signed ZIP and unchanged `appcast.xml` to the corresponding GitHub release before publishing it. Keep the DMG for first installs.
+
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.0-arm64.dmg
+./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.1-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

@@ -15,6 +15,13 @@ if [ "$identity" != - ]; then
   sh Packaging/vault.sh embed "$app" "$pin"
   plutil -insert KotLetterVaultVersion -string 1 "$app/Contents/Info.plist"
   set -- -D KOTLETTER_VAULT "$pin"
+  if [ -e "$config/sparkle.pub" ] || [ -L "$config/sparkle.pub" ]; then
+    public_key=$(cat "$config/sparkle.pub")
+    . Packaging/sparkle.sh
+    configure_sparkle "$public_key"
+    embed_sparkle
+    set -- "$@" -D KOTLETTER_SPARKLE
+  fi
 fi
 (cd Transport && go build -buildvcs=false -mod=readonly -trimpath -o "$app/Contents/MacOS/kotletter-mail" .)
 swiftc -O -whole-module-optimization -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-cache-path "$work/swift-cache" "$@" Sources/KotLetter/*.swift -o "$app/Contents/MacOS/KotLetter"

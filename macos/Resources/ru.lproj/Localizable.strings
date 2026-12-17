@@ -451,6 +451,9 @@
 "refreshFromServer" = "Обновить список с сервера";
 "refreshTheListOfUnconfirmedMessages" = "Обновите список неподтверждённых отправок под названием профиля.";
 "regularMessage" = "Простое письмо";
+"installRelease" = "Обновить KotLetter до версии {0}…";
+"updateLaunchFailed" = "Не удалось запустить обновление. Откройте страницу релиза для ручной установки.";
+"updateWaitForSending" = "Дождитесь завершения отправки писем и повторите обновление.";
 "releaseAvailable" = "Доступен KotLetter {0}. Открыть релиз на GitHub ↗";
 "releaseCheckFailed" = "Не удалось проверить обновления на GitHub. Попробуйте позже.";
 "releaseCheckPrivacy" = "При проверке KotLetter не передаёт GitHub письма и данные профилей. Вы сами выбираете, когда скачать и установить обновление.";

@@ -30,6 +30,14 @@ if [ "$identity" != - ]; then
   }
   verify_signer "$worker" kotletter-mail
   verify_signer "$app" ru.kotletter.desktop
+  if plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+    helper="$app/Contents/Helpers/KotLetterUpdater.app"
+    verify_signer "$helper" ru.kotletter.desktop.updater
+    verify_signer "$helper/Contents/Frameworks/Sparkle.framework" org.sparkle-project.Sparkle
+    for key in SUVerifyUpdateBeforeExtraction SURequireSignedFeed SURequireFeedBundleIdentifier; do
+      test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = true
+    done
+  fi
   if [ "$action" = sign ] || [ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" -ge 16 ]; then
     verify_signer "$vault" ru.kotletter.desktop.KotLetterVault
     [ "$(plutil -extract KotLetterVaultVersion raw "$app/Contents/Info.plist")" = 1 ]

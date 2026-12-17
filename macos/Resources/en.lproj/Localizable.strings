@@ -4,6 +4,9 @@
 "automaticReleaseCheck" = "Check for updates daily";
 "checkForUpdates" = "Check for Updates…";
 "checkingRelease" = "Checking GitHub for updates…";
+"installRelease" = "Update KotLetter to {0}…";
+"updateLaunchFailed" = "Couldn’t start the updater. Open the release page to install manually.";
+"updateWaitForSending" = "Wait for mail to finish sending and try updating again.";
 "releaseAvailable" = "KotLetter {0} is available. View release on GitHub ↗";
 "releaseCheckFailed" = "Couldn’t check GitHub for updates. Try again later.";
 "releaseCheckPrivacy" = "KotLetter checks GitHub without sending mail or account details. You choose when to download and install.";

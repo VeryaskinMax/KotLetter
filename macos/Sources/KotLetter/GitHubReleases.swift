@@ -1,26 +1,6 @@
 import Foundation
 import Observation
 
-// Public releases use vMAJOR.MINOR.PATCH. Never open URLs supplied in a release body.
-struct StableVersion: Comparable {
-  private let parts: [Int]
-
-  init?(_ version: String) {
-    let fields = version.split(separator: ".", omittingEmptySubsequences: false)
-    let numbers = fields.compactMap { Int($0) }
-    guard numbers.count == 3, numbers.allSatisfy({ $0 >= 0 }),
-          numbers.map(String.init).joined(separator: ".") == version else { return nil }
-    parts = numbers
-  }
-
-  var name: String { parts.map(String.init).joined(separator: ".") }
-  var page: URL { URL(string: "https://github.com/VeryaskinMax/KotLetter/releases/tag/v" + name)! }
-
-  static func < (lhs: Self, rhs: Self) -> Bool {
-    lhs.parts.lexicographicallyPrecedes(rhs.parts)
-  }
-}
-
 enum GitHubReleases {
   static let endpoint = URL(string: "https://api.github.com/repos/VeryaskinMax/KotLetter/releases/latest")!
 
@@ -76,6 +56,34 @@ enum GitHubReleases {
   private let defaults: UserDefaults
   private let installed: StableVersion?
   private let load: () async throws -> StableVersion
+  #if KOTLETTER_SPARKLE
+  private(set) var installing = false
+
+  func install(_ version: StableVersion, failed: @escaping @MainActor () -> Void) {
+    guard !installing, status == .available(version) else { return }
+    installing = true
+    let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/KotLetterUpdater.app")
+    let requirement = VaultPolicy.requirement("ru.kotletter.desktop.updater")
+    Task { [self] in
+      let valid = await Task.detached {
+        UpdaterSignature.valid(helper, requirement: requirement)
+      }.value
+      guard valid else { installing = false; failed(); return }
+      let process = Process()
+      process.executableURL = helper.appendingPathComponent("Contents/MacOS/KotLetterUpdater")
+      process.arguments = ["-AppleLanguages", "(\(AppLanguage.current.rawValue))", version.name]
+      process.terminationHandler = { [weak self] result in
+        Task { @MainActor in
+          self?.installing = false
+          if result.terminationStatus != 0 { failed() }
+        }
+      }
+      do { try process.run() }
+      catch { installing = false; failed() }
+    }
+  }
+  #endif
+
   private(set) var automatic: Bool
   private(set) var status = Status.idle
 

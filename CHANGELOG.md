@@ -1,4 +1,10 @@
-# KotLetter 1.2.0
+# KotLetter 1.2.1
+
+- Click the version number in the toolbar or General settings to download a signed update and restart KotLetter. Install this release manually from the DMG to enable future in-app updates.
+- The updater checks the signed feed, release version, archive signature and architecture. KotLetter saves pending draft edits and checks for active sends before restarting.
+- Homebrew and source builds without Sparkle keep the GitHub release link.
+
+## KotLetter 1.2.0
 
 - Press **⌘ K** to search downloaded mail across the active profile by default. Switch to the current folder or all profiles without retyping your query. Cross-profile results show the account and folder and open in the right account.
 - See server message counts and a live total for the folders selected for sync.

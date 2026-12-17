@@ -2,6 +2,15 @@ import AppKit
 import SwiftUI
 
 final class MailAppDelegate: NSObject, NSApplicationDelegate {
+  #if KOTLETTER_SPARKLE
+  weak var mailModel: MailModel?
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let mailModel, mailModel.releases.installing else { return .terminateNow }
+    return mailModel.prepareForUpdate() ? .terminateNow : .terminateCancel
+  }
+  #endif
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     guard let url = Bundle.main.url(forResource: "KotLetter", withExtension: "icns"),
       let icon = NSImage(contentsOf: url) else { return }
@@ -31,6 +40,9 @@ final class MailAppDelegate: NSObject, NSApplicationDelegate {
           }
           .onChange(of: model.storageReady, initial: true) {
             if model.storageReady {
+              #if KOTLETTER_SPARKLE
+              appDelegate.mailModel = model
+              #endif
               model.diagnostics.openSession(model, begin: CommandLine.arguments.contains("--measure-48h"))
             }
           }
@@ -121,10 +133,7 @@ struct Workspace: View {
           .padding(.leading, 16)
         Spacer(minLength: 16)
         if case let .available(version) = m.releases.status {
-          Link(destination: version.page) {
-            Label(version.name, systemImage: "arrow.down.circle.fill")
-          }.help(L("releaseAvailable", version.name))
-            .accessibilityLabel(L("releaseAvailable", version.name)).padding(.trailing, 16)
+          UpdateButton(version: version, compact: true).padding(.trailing, 16)
         }
         Button {
           if m.prefs.profiles.contains(where: \.configured) {
