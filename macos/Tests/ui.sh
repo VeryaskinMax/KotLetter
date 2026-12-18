@@ -14,4 +14,4 @@ finish_test() {
     osascript -e 'tell application id "ru.kotletter.ui-tests" to quit'
   fi
 }
-osascript -l JavaScript Tests/ui.js
+osascript -l JavaScript Tests/ui.js "$@"

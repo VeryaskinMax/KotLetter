@@ -1,4 +1,8 @@
-# KotLetter 1.2.5
+# KotLetter 1.2.6
+
+- Closing the main window with the red button or ⌘W keeps KotLetter running in the Dock. Active profiles continue to sync. Click the Dock icon to reopen the window or press ⌘Q to quit.
+
+## KotLetter 1.2.5
 
 - When updating from 1.2.1–1.2.4, save your changes and close Settings before clicking **Install and Relaunch**.
 - Updates started in 1.2.5 now wait for Settings to close so macOS can quit and relaunch KotLetter. If you have unsaved changes, save them before starting the update.

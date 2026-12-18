@@ -1,10 +1,63 @@
 import AppKit
+import Combine
 import SwiftUI
 
-final class MailAppDelegate: NSObject, NSApplicationDelegate {
-  #if KOTLETTER_SPARKLE
-  weak var mailModel: MailModel?
+@MainActor final class MailAppDelegate: NSObject, NSApplicationDelegate {
+  private weak var mailModel: MailModel?
+  private var releaseChecks: Task<Void, Never>?
 
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    false
+  }
+
+  // SwiftUI recreates the window's tasks on Dock reopen. Start mail only once,
+  // and keep sleep, wake and quit handling active even without a window.
+  func startMail(_ model: MailModel) {
+    guard mailModel == nil else { return }
+    mailModel = model
+    let center = NSWorkspace.shared.notificationCenter
+    center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+    center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+    Task { await model.start() }
+    releaseChecks = Task {
+      // Storage may become available later after a retry or recovery.
+      for await ready in model.$storageReady.values where ready {
+        model.diagnostics.openSession(model, begin: CommandLine.arguments.contains("--measure-48h"))
+        break
+      }
+      while !Task.isCancelled {
+        await model.releases.check(manual: false)
+        do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+      }
+    }
+  }
+
+  @objc private func willSleep(_ notification: Notification) {
+    mailModel?.diagnostics.record(.sleep)
+    mailModel?.suspendNotifications()
+  }
+
+  @objc private func didWake(_ notification: Notification) {
+    mailModel?.resumeNotifications()
+    mailModel?.diagnostics.record(.wake)
+  }
+
+  func applicationDidBecomeActive(_ notification: Notification) {
+    mailModel?.diagnostics.activityChanged()
+  }
+
+  func applicationDidResignActive(_ notification: Notification) {
+    mailModel?.diagnostics.activityChanged()
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    releaseChecks?.cancel()
+    mailModel?.diagnostics.closeSession()
+    mailModel?.suspendNotifications()
+    mailModel?.finishDraftEdits()
+  }
+
+  #if KOTLETTER_SPARKLE
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let mailModel, mailModel.releases.installing else { return .terminateNow }
     return mailModel.prepareForUpdate() ? .terminateNow : .terminateCancel
@@ -31,59 +84,35 @@ final class MailAppDelegate: NSObject, NSApplicationDelegate {
     var body: some Scene {
       Window("KotLetter", id: "mail") {
         StorageStartupView(model: model)
-          .task(id: model.storageReady) {
-            guard model.storageReady else { return }
-            while !Task.isCancelled {
-              await model.releases.check(manual: false)
-              do { try await Task.sleep(for: .seconds(3600)) } catch { return }
-            }
-          }
-          .onChange(of: model.storageReady, initial: true) {
-            if model.storageReady {
-              #if KOTLETTER_SPARKLE
-              appDelegate.mailModel = model
-              #endif
-              model.diagnostics.openSession(model, begin: CommandLine.arguments.contains("--measure-48h"))
-            }
-          }
-          .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.diagnostics.activityChanged()
-          }
-          .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            model.diagnostics.activityChanged()
-          }
-          .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            model.diagnostics.closeSession()
-            model.suspendNotifications()
-            model.finishDraftEdits()
-          }
-          .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
-            model.diagnostics.record(.sleep)
-            model.suspendNotifications()
-          }
-          .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
-            model.resumeNotifications()
-            model.diagnostics.record(.wake)
-          }
+          .onAppear { appDelegate.startMail(model) }
           .environment(\.locale, AppLanguage.current.locale)
-          .frame(minWidth: 900, minHeight: 580).task { await model.start() }
+          .frame(minWidth: 900, minHeight: 580)
       }.defaultSize(width: 1170, height: 750)
-        .commands {
-          CommandGroup(replacing: .appInfo) {
-            Button(L("aboutKotLetter")) { ReleaseInfo.showAbout() }
-            Button(L("checkForUpdates")) {
-              model.settingsTab = 0
-              model.sheet = .settings
-              Task { await model.releases.check(manual: true) }
-            }.disabled(!model.storageReady || model.sheet != nil)
-          }
-          CommandGroup(replacing: .appSettings) {
-            Button(L("settingsLabel")) {
-              model.settingsTab = 0
-              model.sheet = .settings
-            }.keyboardShortcut(",")
-          }
-        }
+        .commands { MailCommands(model: model) }
+    }
+  }
+
+  @MainActor private struct MailCommands: Commands {
+    @ObservedObject var model: MailModel
+    @Environment(\.openWindow) private var openWindow
+
+    private func showSettings() {
+      openWindow(id: "mail")
+      model.settingsTab = 0
+      model.sheet = .settings
+    }
+
+    var body: some Commands {
+      CommandGroup(replacing: .appInfo) {
+        Button(L("aboutKotLetter")) { ReleaseInfo.showAbout() }
+        Button(L("checkForUpdates")) {
+          showSettings()
+          Task { await model.releases.check(manual: true) }
+        }.disabled(!model.storageReady || model.sheet != nil)
+      }
+      CommandGroup(replacing: .appSettings) {
+        Button(L("settingsLabel")) { showSettings() }.keyboardShortcut(",")
+      }
     }
   }
 #endif

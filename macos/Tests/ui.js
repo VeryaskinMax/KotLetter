@@ -140,7 +140,57 @@ function inspectReader() {
     waitFor(() => String(findID("test-unread-badge").value())==="0","снятие счётчика Dock");
     console.log("PASS signature in new message and Dock badge cleared after opening unread mail");
 }
+function axValue(el, key) {
+    const v = Ref();
+    if ($.AXUIElementCopyAttributeValue(el, $(key), v) !== 0) return null;
+    return ObjC.castRefToObject(v[0]);
+}
+function dockIcon(url) {
+    const dock = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.apple.dock").firstObject;
+    const root = $.AXUIElementCreateApplication(dock.processIdentifier);
+    const lists = axValue(root, "AXChildren");
+    for (let i = 0; lists && i < lists.count; i++) {
+        const items = axValue(lists.objectAtIndex(i), "AXChildren");
+        for (let j = 0; items && j < items.count; j++) {
+            const item = items.objectAtIndex(j);
+            const u = axValue(item, "AXURL");
+            if (u && $.CFGetTypeID(u) === $.CFURLGetTypeID() && ObjC.unwrap(u.path) === ObjC.unwrap(url.path)) return item;
+        }
+    }
+    return null;
+}
+function inspectDock() {
+    const pid = testHost.processIdentifier;
+    function instances() {
+        return $.NSRunningApplication.runningApplicationsWithBundleIdentifier("ru.kotletter.ui-tests");
+    }
+    function sameProcess() {
+        const apps = instances();
+        if (Number(apps.count) !== 1 || apps.firstObject.processIdentifier !== pid)
+            throw new Error("Процесс завершился или был запущен повторно");
+    }
+    function windows() { return axValue(testAX, "AXWindows"); }
+    function press(element) {
+        if (!element || $.AXUIElementPerformAction(element, $("AXPress")) !== 0) throw new Error("AXPress");
+    }
+    waitFor(() => findID("settings"), "главное окно");
+    for (let i = 0; i < 2; i++) {
+        press(axValue(windows().firstObject, "AXCloseButton"));
+        waitFor(() => Number(windows().count) === 0, "окно закрылось");
+        const icon = waitFor(() => dockIcon(testHost.bundleURL), "значок тестового приложения в Dock");
+        sameProcess();
+        press(icon);
+        waitFor(() => Number(windows().count) === 1 && findID("settings"), "возврат одного окна из Dock");
+        sameProcess();
+    }
+    console.log("PASS two red-button closes and Dock reopens in the same process");
+    if (!proc.frontmost()) throw new Error("Тестовое окно потеряло фокус");
+    events.keyCode(12, {using: "command down"});
+    waitFor(() => Number(instances().count) === 0, "выход через Command-Q");
+    console.log("PASS Command-Q quits the test application");
+}
 function run(argv) {
+    if (argv.includes("dock")) { inspectDock(); return; }
     if (argv.includes("language")) {
         click("settings");
         for (const [code, language, prompt, saved, inbox] of [

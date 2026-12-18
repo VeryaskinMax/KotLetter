@@ -1,10 +1,10 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "title": "What’s new in KotLetter",
   "changes": [
-    "When updating from 1.2.1–1.2.4, save your changes and close Settings with × before clicking “Install and Relaunch”.",
-    "Starting with 1.2.5, KotLetter closes Settings before starting the updater so macOS can relaunch the app.",
-    "If you have unsaved changes in General settings, KotLetter asks you to save them first."
+    "The red button and ⌘W now close just the main window. KotLetter stays in the Dock and keeps checking mail.",
+    "Click the KotLetter icon in the Dock to reopen the window. Press ⌘Q to quit.",
+    "If you are updating from 1.2.1–1.2.4, save your changes and close Settings before clicking “Install and Relaunch”."
   ],
   "link": "View release on GitHub"
 }
