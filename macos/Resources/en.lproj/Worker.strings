@@ -145,3 +145,7 @@
 "сервер не смог получить письмо" = "server could not retrieve the message";
 "сервер отклонил запрос письма" = "server rejected the message request";
 "сервер временно не может выдать письмо" = "message temporarily unavailable on the server";
+"Большое письмо. Загружены только заголовки." = "Large message. Only the headers have been downloaded.";
+"Письмо больше 128 МиБ. Откройте его на сайте почтового сервиса." = "This message exceeds 128 MiB. Open it in webmail.";
+"Превышен лимит текста или числа частей письма" = "This message exceeds the text or part count limit";
+"Подключите и подтвердите исходное хранилище вложений." = "Connect and confirm the original attachment drive.";

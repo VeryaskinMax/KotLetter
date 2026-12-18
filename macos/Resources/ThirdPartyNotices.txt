@@ -129,7 +129,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-github.com/mattn/go-sqlite3 v1.14.32
+github.com/mattn/go-sqlite3 v1.14.55
 ------------------------------------
 The MIT License (MIT)
 
@@ -153,7 +153,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-golang.org/x/net v0.47.0
+golang.org/x/net v0.65.0
 ------------------------
 Copyright 2009 The Go Authors.
 
@@ -206,7 +206,7 @@ infringement, or inducement of patent infringement, then any patent
 rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
-golang.org/x/text v0.31.0
+golang.org/x/text v0.45.0
 -------------------------
 Copyright 2009 The Go Authors.
 
@@ -265,4 +265,4 @@ Public Suffix List data used by golang.org/x/net/publicsuffix
 Mozilla Public License 2.0
 https://www.mozilla.org/MPL/2.0/
 Source for the list used by this version of x/net
-https://github.com/publicsuffix/list/blob/2c960dac3d39ba521eb5db9da192968f5be0aded/public_suffix_list.dat
+https://github.com/publicsuffix/list/blob/d6c92f1bbb7433e5db7b8405c25d4035fb8ff376/public_suffix_list.dat

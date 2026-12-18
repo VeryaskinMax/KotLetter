@@ -1,5 +1,29 @@
 import SwiftUI
 
+struct AttachmentApprovalPrompt: ViewModifier {
+  @ObservedObject var model: MailModel
+  let inSettings: Bool
+
+  func body(content: Content) -> some View {
+    content.alert(item: Binding(
+      get: { (model.sheet != nil) == inSettings ? model.attachmentApproval : nil },
+      set: { model.attachmentApproval = $0 }
+    )) { proposal in
+      Alert(title: Text(L("verifyAttachmentFolder")), message: Text(L("attachmentFolderPrompt", proposal.path)),
+            primaryButton: .default(Text(L("confirm"))) {
+              do {
+                try model.confirmAttachmentStore(proposal)
+                Task {
+                  for p in model.prefs.profiles where model.prefs.profiles.contains(where: { $0.id == p.id }) {
+                    await model.loadFolders(p)
+                  }
+                }
+              } catch { model.alert = error.localizedDescription }
+            }, secondaryButton: .cancel(Text(L("cancel"))))
+    }
+  }
+}
+
 struct StorageStartupView: View {
   @ObservedObject var model: MailModel
   @ViewState private var confirmRestore = false
@@ -8,7 +32,7 @@ struct StorageStartupView: View {
     if model.loadingInitialList {
       ProgressView(L("loadingMessagesLabel"))
     } else if model.storageReady {
-      Workspace().environmentObject(model)
+      Workspace().environmentObject(model).modifier(AttachmentApprovalPrompt(model: model, inSettings: false))
     } else if let issue = model.startupIssue {
       VStack(spacing: 16) {
         Image(systemName: "externaldrive.badge.exclamationmark").font(.largeTitle).foregroundStyle(.orange)

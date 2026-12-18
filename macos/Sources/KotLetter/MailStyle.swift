@@ -43,6 +43,7 @@ struct SenderAvatar: View {
   let name: String
   var address = ""
   var size: CGFloat = 33
+  var allowDownload = false
   @ViewState private var downloaded: (String, NSImage)?
   private var domain: String {
     guard let at = address.lastIndex(of: "@") else { return "" }
@@ -85,7 +86,7 @@ struct SenderAvatar: View {
     let words = name.split { !$0.isLetter && !$0.isNumber }
     ZStack {
       if let image = brand.flatMap({ Self.bundled[$0] })
-        ?? (downloaded?.0 == host ? downloaded?.1 : nil) {
+        ?? (allowDownload && downloaded?.0 == host ? downloaded?.1 : nil) {
         Circle().fill(Self.brandColors[brand ?? ""] ?? Self.logoBackground)
         Image(nsImage: image).resizable().scaledToFit().frame(
           width: size * 0.58, height: size * 0.58)
@@ -99,8 +100,8 @@ struct SenderAvatar: View {
       }
     }.frame(width: size, height: size)
       .accessibilityHidden(true)
-      .task(id: host) {
-        guard brand == nil, !host.isEmpty else { return }
+      .task(id: allowDownload ? host : "") {
+        guard allowDownload, brand == nil, !host.isEmpty else { downloaded = nil; return }
         if let cached = Self.decoded.object(forKey: host as NSString) { downloaded = (host, cached); return }
         if let data = await SenderLogos.shared.image(for: host), !Task.isCancelled,
           let image = NSImage(data: data) {

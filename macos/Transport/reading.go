@@ -84,8 +84,9 @@ func (s *store) restore(r request) (bool, error) {
 	var name string
 	var valid, uid uint32
 	var version int
-	e := s.QueryRow("SELECT remote,valid,uid,coalesce(json_extract(content,'$.Version'),0) FROM messages WHERE id=?", r.ID).Scan(&name, &valid, &uid, &version)
-	if e != nil || version >= 2 {
+	var large bool
+	e := s.QueryRow("SELECT remote,valid,uid,coalesce(json_extract(content,'$.Version'),0),coalesce(json_extract(content,'$.NeedsDownload'),0) FROM messages WHERE id=?", r.ID).Scan(&name, &valid, &uid, &version, &large)
+	if e != nil || version >= 2 && !large {
 		return version >= 2, e
 	}
 	c, e := imapLogin(r)
@@ -100,16 +101,24 @@ func (s *store) restore(r request) (bool, error) {
 	if b.UidValidity != valid {
 		return false, notice("Сервер обновил папку. Выполните синхронизацию.")
 	}
-	raw, date, e := c.fetch(uid)
-	if e != nil {
-		return false, stepError("IMAP FETCH", uid, e)
-	}
-	if raw == nil {
-		return false, notice("На сервере больше нет оригинала письма.")
-	}
-	m, e := parse(raw, date, s.dir)
-	if e != nil {
-		return false, stepError("Чтение MIME", uid, e)
+	var m letter
+	if large {
+		m, e = c.downloadLarge(uid, s.files)
+		if e != nil {
+			return false, e
+		}
+	} else {
+		raw, date, e := c.fetch(uid)
+		if e != nil {
+			return false, stepError("IMAP FETCH", uid, e)
+		}
+		if raw == nil {
+			return false, notice("На сервере больше нет оригинала письма.")
+		}
+		m, e = parse(raw, date, s.files)
+		if e != nil {
+			return false, stepError("Чтение MIME", uid, e)
+		}
 	}
 	data, e := json.Marshal(m)
 	if e != nil {

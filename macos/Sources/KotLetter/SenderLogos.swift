@@ -5,23 +5,36 @@ import ImageIO
 actor SenderLogos {
   static let shared = SenderLogos()
   private let memory = NSCache<NSString, NSData>()
-  private let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent(Bundle.main.bundleIdentifier ?? "ru.kotletter.desktop")
-    .appendingPathComponent("SenderIcons", isDirectory: true)
+  private let directory: URL
+  private let download: @Sendable (Request, SyncWorker) async throws -> Data
   private var pending: [String: Task<Data?, Never>] = [:]
   private var active = 0
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
-  init() { memory.totalCostLimit = 4 * 1024 * 1024 }
+  init(directory: URL? = nil, download: @escaping @Sendable (Request, SyncWorker) async throws -> Data = {
+    try await Bridge.call($0, as: Data.self, worker: $1)
+  }) {
+    self.directory = directory ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "ru.kotletter.desktop")
+      .appendingPathComponent("SenderIcons", isDirectory: true)
+    self.download = download
+    memory.totalCostLimit = 4 * 1024 * 1024
+  }
+
+  func cancelDownloads() {
+    for task in pending.values { task.cancel() }
+    pending.removeAll()
+  }
 
   func image(for domain: String) async -> Data? {
-    guard !domain.isEmpty else { return nil }
+    guard !Task.isCancelled, !domain.isEmpty else { return nil }
     if let hit = memory.object(forKey: domain as NSString) { return Data(referencing: hit) }
     if let task = pending[domain] { return await task.value }
     let task = Task { await load(domain) }
     pending[domain] = task
     let value = await task.value
-    pending.removeValue(forKey: domain)
+    // An immediate opt-in can already have started a replacement for this domain.
+    if pending[domain] == task { pending.removeValue(forKey: domain) }
     return value
   }
 
@@ -41,15 +54,22 @@ actor SenderLogos {
       defer {
         if waiting.isEmpty { active -= 1 } else { waiting.removeFirst().resume() }
       }
-      var request = Request(action: "senderIcon")
-      request.name = domain
-      let downloaded = try? await Bridge.call(request, as: Data.self)
-      try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      guard !Task.isCancelled else { return nil }
+      let worker = SyncWorker()
+      let downloaded = try? await withTaskCancellationHandler {
+        var request = Request(action: "senderIcon")
+        request.name = domain
+        return try await download(request, worker)
+      } onCancel: {
+        worker.stop()
+      }
+      guard !Task.isCancelled else { return nil }
+      do { try PrivateFiles.directory(directory) } catch { return nil }
       if let downloaded, let png = Self.thumbnail(downloaded) {
-        try? png.write(to: file, options: .atomic)
+        try? PrivateFiles.write(png, to: file)
         icon = png
       } else {
-        try? Data().write(to: miss, options: .atomic)
+        try? PrivateFiles.write(Data(), to: miss)
       }
     }
     if let icon { memory.setObject(icon as NSData, forKey: domain as NSString, cost: icon.count) }

@@ -9,11 +9,18 @@ sh Tests/build-cleanup.sh
 start_build
 out="$work/release-tests"
 mkdir -p "$out"
-(cd Transport && go vet ./... && go test -count=1 -race -v ./...)
+(
+  cd Transport
+  go mod verify
+  GOBIN="$work/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+  "$work/bin/govulncheck" ./...
+  go vet ./...
+  go test -count=1 -race -v ./...
+)
 . Tests/ui-app.sh
 worker="$app/Contents/MacOS"
 cp "$worker/fixture.test" "$worker/kotletter-mail" "$out/"
-for suite in GitHubReleaseTests ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests PendingSentTests MailingTests InboxNotificationTests FolderPriority SearchTests; do
+for suite in SecurityTests GitHubReleaseTests ReleaseTests LocalizationTests ImagePolicyTests StorageCheckTests StartupTests AttachmentStoreTests AttachmentMigrationTests PendingSentTests MailingTests InboxNotificationTests FolderPriority SearchTests; do
   swiftc -D UI_TEST_HOST -parse-as-library -swift-version 5 -whole-module-optimization -Onone \
     -target "$(uname -m)-apple-macos14.0" -module-cache-path "$work/swift-cache" \
     Sources/KotLetter/*.swift "Tests/$suite.swift" -o "$out/$suite"

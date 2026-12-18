@@ -52,12 +52,12 @@ func plainHTML(src string) string {
 		}
 	}
 }
-func saveFile(dir, name string, src io.Reader) (file, error) {
-	f, err := os.CreateTemp(dir, ".part-")
+func saveFile(dir *os.Root, name string, src io.Reader) (file, error) {
+	f, tmp, err := temporaryAttachment(dir, ".part-")
 	if err != nil {
 		return file{}, err
 	}
-	defer os.Remove(f.Name())
+	defer dir.Remove(tmp)
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(f, h), src)
 	if err == nil {
@@ -71,27 +71,52 @@ func saveFile(dir, name string, src io.Reader) (file, error) {
 		return file{}, err
 	}
 	key := hex.EncodeToString(h.Sum(nil))
-	err = os.Rename(f.Name(), filepath.Join(dir, key))
+	err = dir.Rename(tmp, key)
 	return file{Name: filepath.Base(name), Key: key}, err
 }
-func parse(src io.Reader, date int64, dir string) (letter, error) {
+func parse(src io.Reader, date int64, dir *os.Root) (letter, error) {
+	if file, ok := src.(*os.File); ok {
+		info, err := file.Stat()
+		if err != nil {
+			return letter{}, err
+		}
+		if info.Size() > downloadBytes {
+			return letter{}, tooLarge
+		}
+		return parseComplete(io.NewSectionReader(file, 0, info.Size()), io.NewSectionReader(file, 0, info.Size()), date, dir)
+	}
 	// Retain the source of a malformed message so one bad MIME part cannot stop the folder.
 	var original io.Reader
 	switch source := src.(type) {
 	case *bytes.Reader:
-		// SMTP already has the complete wire buffer. Keep an independent
-		// cursor for the fallback attachment instead of copying the buffer.
+		if source.Len() > automaticBytes {
+			return headerOnly(source, date)
+		}
+		// Keep an independent cursor for a possible fallback attachment.
 		backup := *source
 		original = &backup
 	case *bytes.Buffer:
+		if source.Len() > automaticBytes {
+			return headerOnly(source, date)
+		}
 		original = bytes.NewReader(source.Bytes())
 		src = bytes.NewReader(source.Bytes())
 	default:
-		raw, err := io.ReadAll(src)
+		raw, err := io.ReadAll(io.LimitReader(src, automaticBytes+1))
 		if err != nil {
 			return letter{}, err
 		}
+		if len(raw) > automaticBytes {
+			return headerOnly(bytes.NewReader(raw), date)
+		}
 		src, original = bytes.NewReader(raw), bytes.NewReader(raw)
+	}
+	return parseComplete(src, original, date, dir)
+}
+
+func parseComplete(src, original io.Reader, date int64, dir *os.Root) (letter, error) {
+	if dir == nil {
+		return letter{}, attachmentUnavailable
 	}
 	m, err := parseMIME(src, date, dir)
 	if err != nil {
@@ -106,6 +131,9 @@ func parse(src io.Reader, date int64, dir string) (letter, error) {
 		m.Files = append(m.Files, attachment)
 		var corrupt base64.CorruptInputError
 		m.Warning = "Некорректная структура MIME"
+		if errors.Is(err, contentLimit) {
+			m.Warning = string(contentLimit)
+		}
 		if errors.As(err, &corrupt) {
 			m.Warning = "Повреждённая кодировка Base64"
 		}
@@ -121,7 +149,7 @@ func parse(src io.Reader, date int64, dir string) (letter, error) {
 	}
 	return m, nil
 }
-func parseMIME(src io.Reader, date int64, dir string) (letter, error) {
+func parseMIME(src io.Reader, date int64, dir *os.Root) (letter, error) {
 	m := letter{Version: 2, Date: date, Refs: []string{}, Files: []file{}, Tags: []string{}, Count: 1}
 	rd, err := mail.CreateReader(src)
 	if rd == nil || (err != nil && !message.IsUnknownCharset(err)) {
@@ -147,14 +175,21 @@ func parseMIME(src io.Reader, date int64, dir string) (letter, error) {
 			m.Date = d.Unix()
 		}
 	}
+	if dir == nil {
+		return m, nil
+	} // Header-only view of an incomplete message.
 	var plain, alternative []string
-	for {
+	remaining := int64(textBytes)
+	for count := 0; ; count++ {
 		part, e := rd.NextPart()
 		if e == io.EOF {
 			break
 		}
 		if part == nil || (e != nil && !message.IsUnknownCharset(e)) {
 			return m, notice("Не удалось прочитать содержимое письма.")
+		}
+		if count >= maxParts {
+			return m, contentLimit
 		}
 		name := ""
 		switch header := part.Header.(type) {
@@ -168,7 +203,11 @@ func parseMIME(src io.Reader, date int64, dir string) (letter, error) {
 				name = params["name"]
 			}
 			if name == "" && (kind == "text/plain" || kind == "text/html") {
-				data, e := io.ReadAll(part.Body)
+				data, e := io.ReadAll(io.LimitReader(part.Body, remaining+1))
+				remaining -= int64(len(data))
+				if remaining < 0 {
+					return m, contentLimit
+				}
 				if e != nil {
 					return m, e
 				}
@@ -176,7 +215,6 @@ func parseMIME(src io.Reader, date int64, dir string) (letter, error) {
 					plain = append(plain, string(data))
 				} else {
 					alternative = append(alternative, string(data))
-					m.HTML = strings.Join(alternative, "\n")
 					m.ContentBase = part.Header.Get("Content-Base")
 					if m.ContentBase == "" {
 						m.ContentBase = part.Header.Get("Content-Location")
@@ -205,6 +243,7 @@ func parseMIME(src io.Reader, date int64, dir string) (letter, error) {
 		}
 		m.Files = append(m.Files, attachment)
 	}
+	m.HTML = strings.Join(alternative, "\n")
 	if len(plain) == 0 {
 		plain = []string{plainHTML(m.HTML)}
 	}

@@ -155,7 +155,8 @@ func TestOutgoingImagesAreRelatedMIMEParts(t *testing.T) {
 		t.Fatal("incorrect MIME")
 	}
 	dir := t.TempDir()
-	m, err := parse(strings.NewReader(string(wire)), 1, dir)
+	filesRoot := testRoot(t, dir)
+	m, err := parse(strings.NewReader(string(wire)), 1, filesRoot)
 	if err != nil || len(m.Files) != 2 || !strings.Contains(m.HTML, "kotletter-image://local/") {
 		t.Fatal("image round trip failed", err)
 	}

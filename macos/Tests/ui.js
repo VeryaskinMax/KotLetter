@@ -91,7 +91,13 @@ function inspectReader() {
     const id = attr(letter,"AXIdentifier"), suffix = id.slice("letter-".length);
     const pt = center(id), outside = center("folder-Отправленные");
     mouse(5,...outside); mouse(5,...pt);
-    waitFor(() => liveValues("test-pointer")["test-pointer"]==="Курсор-рука", "курсор на середине строки");
+    waitFor(() => {
+        if (liveValues("test-pointer")["test-pointer"] === "Курсор-рука") return true;
+        // After the last context menu closes AppKit can coalesce the first
+        // move. Repeat the same hover, as for the Reply and Forward buttons.
+        mouse(5,...outside); delay(0.10); mouse(5,...center(id));
+        return false;
+    }, "курсор на середине строки");
     console.log("PASS pointing hand over the message row");
     click("important-"+suffix);
     waitFor(() => attr(findID("important-"+suffix),"AXValue")==="Да", "отметка Важное");

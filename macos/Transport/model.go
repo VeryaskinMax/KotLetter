@@ -18,6 +18,7 @@ type rule struct {
 	Enabled                        bool
 }
 type request struct {
+	AttachmentRoot                                                               *attachmentIdentity
 	AllFolders                                                                   bool
 	RetrySkipped                                                                 bool
 	BackgroundPoll                                                               bool
@@ -63,6 +64,7 @@ type folder struct {
 }
 type file struct{ Name, Key, CID, Location, Media string }
 type letter struct {
+	NeedsDownload                                     bool   `json:",omitempty"`
 	LocalFolder                                       string `json:",omitempty"`
 	BodyDeferred                                      bool   `json:",omitempty"`
 	Flagged, FromSent                                 bool

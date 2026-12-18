@@ -42,8 +42,8 @@ enum Sheet: String, Identifiable {
   }
 
   nonisolated private static func write(_ draft: Draft, to url: URL) throws {
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try JSONEncoder().encode(draft).write(to: url, options: .atomic)
+    try PrivateFiles.directory(url.deletingLastPathComponent())
+    try PrivateFiles.write(JSONEncoder().encode(draft), to: url)
   }
   func save(_ draft: Draft, to url: URL) throws {
     timer?.cancel()
@@ -168,7 +168,16 @@ private struct FolderState: Decodable {
 @MainActor final class MailModel: ObservableObject {
   @Published var prefs = Preferences()
   @Published var paths: Locations
-  private let readCredentials: ((UUID) throws -> Credentials)?
+  @Published private(set) var needsAttachmentApproval = false
+  @Published var attachmentApproval: AttachmentApproval?
+  private let readCredentials: ((Profile) throws -> Credentials)?
+  private let updateCredentials: (UUID, Credentials) throws -> Void
+  private let removeCredentials: (UUID) throws -> Void
+  private let confirmServers: @MainActor (Profile) -> Bool
+  private let senderLogos: SenderLogos
+  private var declinedServers = Set<UUID>()
+  private var migratedKeys = Set<UUID>()
+  private var rotatingKeys = Set<UUID>()
   private let insertCredentials: (UUID, Credentials) throws -> Void
   @Published var selected: UUID? { willSet { if selected != newValue { finishDraftEdits() } } }
   @Published var folder = "Входящие"
@@ -332,12 +341,20 @@ private struct FolderState: Decodable {
   init(
     paths: Locations = .current,
     deferStorage: Bool = false,
-    readCredentials: ((UUID) throws -> Credentials)? = nil,
-    insertCredentials: @escaping (UUID, Credentials) throws -> Void = Vault.insert
+    senderLogos: SenderLogos = .shared,
+    readCredentials: ((Profile) throws -> Credentials)? = nil,
+    insertCredentials: @escaping (UUID, Credentials) throws -> Void = Vault.insert,
+    updateCredentials: @escaping (UUID, Credentials) throws -> Void = Vault.update,
+    removeCredentials: @escaping (UUID) throws -> Void = Vault.remove,
+    confirmServers: @escaping @MainActor (Profile) -> Bool = { MailServers.confirm($0) }
   ) {
     self.paths = paths
+    self.senderLogos = senderLogos
     self.readCredentials = readCredentials
     self.insertCredentials = insertCredentials
+    self.updateCredentials = updateCredentials
+    self.removeCredentials = removeCredentials
+    self.confirmServers = confirmServers
     composer.didSave = { [weak self] url in
       guard let self, let id = UUID(uuidString: url.deletingLastPathComponent().lastPathComponent) else { return }
       if self.draftCounts.localFiles[id]?.contains(url.lastPathComponent) != true {
@@ -361,12 +378,42 @@ private struct FolderState: Decodable {
     }
   }
   private func loadPreferences(_ value: Preferences) {
+    // Learn the active store before it can go offline. A legacy removal needs
+    // the user's approval before we can associate it with the mounted volume.
+    if (try? paths.boundAttachmentStoreID()) == nil {
+      if value.pendingRemovals?.isEmpty != false, let store = paths.managedAttachmentStore(bound: nil) {
+        do { try paths.rememberAttachmentStore(store.id) }
+        catch { alert = L("connectOriginalAttachmentStore") }
+      } else if !value.profiles.isEmpty || value.pendingRemovals?.isEmpty != false || !paths.localAttachments {
+        needsAttachmentApproval = true
+        if let id = try? paths.currentAttachmentStoreID() {
+          attachmentApproval = AttachmentApproval(id: id, path: paths.attachments.path)
+        } else { alert = L("connectOriginalAttachmentStore") }
+      }
+    }
     prefs = value
     selected = prefs.profiles.first?.id
     for p in prefs.profiles { refreshDraftFiles(p) }
     storageReady = true
     schedule()
   }
+  func requestAttachmentApproval() throws {
+    guard needsAttachmentApproval else { return }
+    attachmentApproval = AttachmentApproval(id: try paths.currentAttachmentStoreID(), path: paths.attachments.path)
+  }
+
+  func confirmAttachmentStore(_ proposal: AttachmentApproval) throws {
+    guard storageReady, needsAttachmentApproval, proposal.path == paths.attachments.path
+    else { throw AttachmentStoreUnavailable() }
+    let folder = try AttachmentStore(paths.attachments)
+    guard folder.id == proposal.id else { throw AttachmentStoreUnavailable() }
+    for profile in prefs.profiles { try folder.protect(profile: profile.id) }
+    try paths.rememberAttachmentStore(proposal.id)
+    needsAttachmentApproval = false
+    attachmentApproval = nil
+    if alert == L("connectOriginalAttachmentStore") { alert = nil }
+  }
+
   func refreshDraftFiles(_ p: Profile) {
     let dir = draftURL(p, "new").deletingLastPathComponent()
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
@@ -392,6 +439,9 @@ private struct FolderState: Decodable {
         return
       }
     }
+    if prefs.hasRetryableCleanup {
+      do { try retryRemovals() } catch { alert = error.localizedDescription }
+    }
     // Display the selected profile before doing local work for other accounts.
     await refresh()
     if loadingInitialList { loadingInitialList = false }
@@ -405,7 +455,10 @@ private struct FolderState: Decodable {
   }
   func save(_ value: Preferences) throws {
     guard storageReady else { throw Failure(L("mailStorageIsNotWritable")) }
-    try paths.save(value)
+    try paths.save(value, previous: prefs)
+    if prefs.allowLogoRequests && !value.allowLogoRequests {
+      Task { [senderLogos] in await senderLogos.cancelDownloads() }
+    }
     prefs = value
   }
   func schedule() {
@@ -428,7 +481,7 @@ private struct FolderState: Decodable {
   #endif
   func pollMail(now: ContinuousClock.Instant = .now) {
     guard !sleeping else { return }
-    for p in prefs.profiles where p.configured && p.syncPaused != true {
+    for p in prefs.profiles where p.configured && p.syncPaused != true && !declinedServers.contains(p.id) {
       let action = inboxNotifications.poll(p.id, now: now, full: prefs.checkInterval.rawValue >= 300) {
         [weak self, id = p.id] in
         guard let self, self.prefs.instantMail,
@@ -450,7 +503,7 @@ private struct FolderState: Decodable {
   }
   func resumeNotifications(source: SyncTrace.Source = .wake) {
     sleeping = false
-    for p in prefs.profiles where p.configured && p.syncPaused != true {
+    for p in prefs.profiles where p.configured && p.syncPaused != true && !declinedServers.contains(p.id) {
       requestSync(p, source: source)
     }
   }
@@ -485,16 +538,25 @@ private struct FolderState: Decodable {
     try save(next)
   }
 
-  func replace(_ p: Profile) throws {
+  func replace(_ p: Profile, rotating: Bool = false) throws {
     var value = prefs
+    // Switch the active key and the retry record in the same preferences write.
+    if rotating { value.forgetRetiredCredential(p.key) }
     if let i = value.profiles.firstIndex(where: { $0.id == p.id }) {
-      value.profiles[i] = p
+      if rotating && value.profiles[i].needsSignIn != true { value.retireCredential(value.profiles[i].key) }
+      var replacement = p
+      if !rotating {
+        // A pending folder edit can predate learning an existing mailbox's login.
+        replacement.mailboxDigest = value.profiles[i].mailboxDigest ?? p.mailboxDigest
+      }
+      value.profiles[i] = replacement
     } else {
       value.profiles.append(p)
     }
     try save(value)
   }
-  func storeProfile(_ p: Profile, credentials: Credentials, mapping: [Folder]?, retention: [String: FolderCacheChoice] = [:]) async throws {
+  func storeProfile(_ p: Profile, credentials: Credentials, mapping: [Folder]?,
+                    retention: [String: FolderCacheChoice] = [:], replacingMissing: Bool = false) async throws {
     if syncWorkers[p.id] != nil && statuses.importing.contains(p.id) {
       throw Failure(L("stopTheInitialDownloadAndTry"))
     }
@@ -503,9 +565,24 @@ private struct FolderState: Decodable {
     try Task.checkCancellation()
     let old = prefs.profiles.first { $0.id == p.id }
     if let old, old.key != p.key { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
-    let previous = try old.map { try self.credentials(for: $0) }
-    if let old, old.configured, old.imap.host.lowercased() != p.imap.host.lowercased()
-      || previous?.imap.login != credentials.imap.login {
+    let credentials = try credentials.forSave(p)
+    var previous: Credentials?
+    do {
+      previous = try old.map { try self.credentials(for: $0) }
+      // An entry may have reappeared while the password form was open.
+      if replacingMissing { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+    } catch is Vault.MissingItem where replacingMissing {
+      guard let old, old.address == p.address, old.imap == p.imap, old.smtp == p.smtp,
+            old.provider == p.provider, !credentials.imap.login.isEmpty, !credentials.smtp.login.isEmpty,
+            credentials.grant != nil || (!credentials.imap.password.isEmpty && !credentials.smtp.password.isEmpty)
+      else { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+      guard old.acceptsReplacement(login: credentials.imap.login) else {
+        throw Failure(L("addASeparateProfileToUse"))
+      }
+      previous = nil
+    }
+    if let old, old.configured, let previous, old.imap.host.lowercased() != p.imap.host.lowercased()
+      || previous.imap.login != credentials.imap.login {
       throw Failure(L("addASeparateProfileToUse"))
     }
     guard p.configured || mapping != nil else { throw Failure(L("checkTheConnectionAndChooseFolders")) }
@@ -516,20 +593,32 @@ private struct FolderState: Decodable {
     update.provider = p.provider
     update.imap = p.imap
     update.smtp = p.smtp
+    update.mailboxDigest = p.digest(for: credentials.imap.login)
+    update.needsSignIn = nil
     update.mirrorFolderOperations = p.mirrorFolderOperations
     let rotate = previous != credentials
+    var reserved = Set<UUID>()
+    defer { rotatingKeys.subtract(reserved) }
     if rotate {
       update.key = UUID()
-      try insertCredentials(update.key, credentials)
+      // Record the intended insert first. A crash before activation leaves a
+      // retryable, inactive key. Keep both keys available during folder edits.
+      reserved.insert(update.key)
+      if let old { reserved.insert(old.key) }
+      rotatingKeys.formUnion(reserved)
+      var staged = prefs
+      staged.retireCredential(update.key)
+      try save(staged)
     }
     var confirmed = false
     var prior: [Folder] = []
     let alreadyConfigured = old?.configured == true
     var wrotePreferences = false
     do {
+      if rotate { try insertCredentials(update.key, credentials) }
       // Finish the fallible preferences write before committing any local deletion.
       if alreadyConfigured {
-        try replace(update)
+        try replace(update, rotating: rotate)
         wrotePreferences = true
       }
       if let mapping {
@@ -548,21 +637,22 @@ private struct FolderState: Decodable {
         }
         update.configured = true
       }
-      if !alreadyConfigured { try replace(update) }
+      if !alreadyConfigured { try replace(update, rotating: rotate) }
     } catch {
-      if wrotePreferences, let old { try replace(old) }
+      if wrotePreferences, let old { try replace(old, rotating: rotate) }
       if confirmed {
         var rollback = request("confirm", update)
         rollback.folders = prior
         let _: Bool? = try? await call(rollback, Bool.self)
       }
-      if rotate { try? Vault.remove(update.key) }
+      if rotate { cleanupAfterRotation(update.key) }
       throw error
     }
+    declinedServers.remove(p.id)
     syncCheckpoints[p.id] = nil
     let restart = confirmed || rotate || old?.imap != update.imap
     if restart { stopNotifications(p.id) }
-    if let old, rotate { try Vault.remove(old.key) }
+    if let old, rotate, old.needsSignIn != true { cleanupAfterRotation(old.key) }
     if let mapping { remote[p.id] = mapping }
     if confirmed {
       await loadFolders(update)
@@ -571,6 +661,57 @@ private struct FolderState: Decodable {
     choose(update, "Входящие")
     if restart && update.syncPaused != true { deferredSync[update.id] = .edit }
   }
+  // Only an explicit settings action may inspect a retained record. Rebuild
+  // the account from the bound entry, never from an inferred email address.
+  func restoreRetained(_ ref: RetainedCredential) async throws {
+    guard let original = prefs.retainedCredentials?.first(where: { $0.id == ref.id && $0.key == ref.key }) else {
+      throw Failure(L("profileSettingsHaveChangedReopenThem"))
+    }
+    var profile = Profile()
+    profile.id = ref.id
+    profile.key = ref.key
+    let saved = try credentials(for: profile)
+    guard let servers = saved.servers, servers.profile == ref.id,
+          let address = saved.recoveryAddress, !address.isEmpty, !saved.imap.login.isEmpty
+    else { throw Failure(L("cannotRecoverProfileIdentity")) }
+    profile.address = address
+    profile.provider = saved.recoveryProvider
+    profile.imap = servers.imap
+    profile.smtp = servers.smtp
+    profile.mailboxDigest = profile.digest(for: saved.imap.login)
+    guard original.mailboxDigest == nil || original.mailboxDigest == profile.mailboxDigest else {
+      throw Failure(L("cannotRecoverProfileIdentity"))
+    }
+    profile.configured = true
+    profile.syncPaused = true
+    profile.awaitingRecoveryResume = true
+    let locations = paths, candidate = profile
+    _ = try await Task.detached(priority: .userInitiated) {
+      try locations.checkDatabases([candidate])
+    }.value
+    guard paths.root == locations.root, prefs.retainedCredentials?.contains(where: {
+      $0.id == original.id && $0.key == original.key && $0.mailboxDigest == original.mailboxDigest
+    }) == true else { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+    var next = prefs
+    next.retainedCredentials?.removeAll { $0.id == ref.id }
+    next.profiles.append(profile)
+    try save(next)
+    refreshDraftFiles(profile)
+    await loadFolders(profile)
+    choose(profile, "Входящие")
+  }
+
+  func removeRetainedCredential(_ ref: RetainedCredential) throws {
+    var next = prefs
+    guard let i = next.retainedCredentials?.firstIndex(where: { $0.id == ref.id && $0.key == ref.key }) else {
+      throw Failure(L("profileSettingsHaveChangedReopenThem"))
+    }
+    next.retainedCredentials?.remove(at: i)
+    next.retireCredential(ref.key)
+    try save(next)
+    try finishCredentialRemoval(ref.key)
+  }
+
   func delete(_ p: Profile) throws {
     guard !composing || senderID != p.id else { throw Failure(L("closeTheMessageFromThisProfile")) }
     guard !mailings.isActive(p.id) else { throw Failure(L("pauseThisProfileSMailingFirst")) }
@@ -578,7 +719,16 @@ private struct FolderState: Decodable {
       throw Failure(L("waitForMailOperationsToFinish"))
     }
     var value = prefs
+    guard value.profiles.contains(where: { $0.id == p.id && $0.key == p.key }),
+          !value.profiles.contains(where: { $0.id != p.id && $0.key == p.key })
+    else { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+    guard !needsAttachmentApproval, let storeID = try paths.boundAttachmentStoreID() else {
+      throw AttachmentStoreUnavailable()
+    }
     value.profiles.removeAll { $0.id == p.id }
+    // Commit the deletion intent and removal from the active set together.
+    let job = ProfileRemoval(id: p.id, key: p.key, attachmentStoreID: storeID, storeVerified: true)
+    value.pendingRemovals = (value.pendingRemovals ?? []) + [job]
     try save(value)
     statuses.remove(p.id)
     mailings.forget(p.id)
@@ -599,19 +749,97 @@ private struct FolderState: Decodable {
       if unreadOnly { unreadOnly = false; folder = "Входящие" }
       resetSelection()
     } else if searchesAll { resetList() }
-    try Vault.remove(p.key)
+    declinedServers.remove(p.id)
+    try retryRemovals()
+  }
+
+  private func cleanupAfterRotation(_ key: UUID) {
+    // A failure here does not undo an already committed profile change.
+    do { try finishCredentialRemoval(key) }
+    catch { alert = L("cleanupIncomplete") }
+  }
+
+  private func finishCredentialRemoval(_ key: UUID) throws {
+    guard prefs.pendingCredentialRemovals?.contains(key) == true,
+          prefs.retainedCredentials?.contains(where: { $0.key == key }) != true,
+          !prefs.profiles.contains(where: { $0.key == key })
+    else { throw Failure(L("cleanupIncomplete")) }
+    try removeCredentials(key)
+    var next = prefs
+    next.forgetRetiredCredential(key)
+    try save(next)
+  }
+
+  func retryRemovals() throws {
+    // Reject the whole batch before touching Keychain or files if its state
+    // cannot be persisted safely, even after partial progress.
+    guard !prefs.cleanupConflictsWithProfiles else { throw Failure(L("cleanupIncomplete")) }
+    var failed = false
+    for key in prefs.pendingCredentialRemovals ?? [] where !rotatingKeys.contains(key) {
+      do { try finishCredentialRemoval(key) } catch { failed = true }
+    }
+    var storageError: AttachmentStoreUnavailable?
+    for job in prefs.pendingRemovals ?? [] where !job.needsApproval {
+      do { try finishRemoval(job) }
+      catch let problem as AttachmentStoreUnavailable { storageError = problem }
+      catch { failed = true }
+    }
+    if let storageError { throw storageError }
+    if failed { throw Failure(L("cleanupIncomplete")) }
+    if alert == L("connectOriginalAttachmentStore") || alert == L("cleanupIncomplete") { alert = nil }
+  }
+
+  func confirmRecoveredRemoval(_ job: ProfileRemoval, approving storeID: Data? = nil) throws {
+    // The dialog may outlive a change of storage or a repair of the index.
+    let expected = try CredentialIndex(prefs)
+    guard storageReady, job.needsApproval,
+          let i = prefs.pendingRemovals?.firstIndex(of: job),
+          try CredentialIndex(paths.read()) == expected, try paths.credentialIndex() == expected
+    else { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+    var approved = job
+    if let expectedID = job.verifiedStoreID {
+      guard try paths.currentAttachmentStoreID() == expectedID else { throw AttachmentStoreUnavailable() }
+    } else {
+      // Pin the store shown by the dialog, even if a subsequent Keychain
+      // operation fails. Never adopt a different disk on a later retry.
+      guard let storeID, try paths.currentAttachmentStoreID() == storeID else {
+        throw AttachmentStoreUnavailable()
+      }
+      try paths.rememberAttachmentStore(storeID)
+      needsAttachmentApproval = false
+      attachmentApproval = nil
+      approved.attachmentStoreID = storeID
+      approved.storeVerified = true
+      approved.requiresConfirmation = nil
+      var next = prefs
+      next.pendingRemovals?[i] = approved
+      try save(next)
+    }
+    try finishRemoval(approved)
+  }
+
+  private func finishRemoval(_ p: ProfileRemoval) throws {
+    guard let expected = p.verifiedStoreID, try paths.boundAttachmentStoreID() == expected
+    else { throw AttachmentStoreUnavailable() }
+    // Vault.remove treats a missing item as success. A crash at any boundary is retryable.
+    try removeCredentials(p.key)
+    try paths.removeAttachments(p.id, expected: expected)
     let base = paths.root.appendingPathComponent("mail")
     let files =
-      [
-        paths.attachments.appendingPathComponent(p.id.uuidString),
-        paths.settings.appendingPathComponent(p.id.uuidString),
-      ]
-      + [".sqlite", ".sqlite-wal", ".sqlite-shm", ".lock"].map {
+      [paths.settings.appendingPathComponent(p.id.uuidString)]
+      + [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".lock"].map {
         base.appendingPathComponent(p.id.uuidString + $0)
       }
-    for f in files where FileManager.default.fileExists(atPath: f.path) {
-      try FileManager.default.removeItem(at: f)
+    for f in files {
+      do { try FileManager.default.removeItem(at: f) }
+      catch let error as CocoaError where error.code == .fileNoSuchFile { continue }
     }
+    // Keep the ID for as long as an earlier snapshot can refer to this mailbox.
+    var next = prefs
+    next.pendingRemovals?.removeAll { $0 == p }
+    if next.pendingRemovals?.isEmpty == true { next.pendingRemovals = nil }
+    next.removedProfileIDs = (next.removedProfileIDs ?? []).union([p.id])
+    try save(next)
   }
   func request(_ action: String, _ p: Profile) -> Request {
     var r = Request(action: action)
@@ -627,8 +855,77 @@ private struct FolderState: Decodable {
     r.size = prefs.size
     return r
   }
-  func credentials(for profile: Profile) throws -> Credentials { try (readCredentials ?? Vault.load)(profile.key) }
+  func credentials(for profile: Profile) throws -> Credentials {
+    guard profile.needsSignIn != true else { throw Vault.MissingItem() }
+    if let readCredentials { return try readCredentials(profile) }
+    return try Vault.load(profile.key)
+  }
+
+  func credentialsForEditing(_ profile: Profile) throws -> (value: Credentials, missing: Bool) {
+    do {
+      let saved = try credentials(for: profile)
+      return (try verified(saved, for: profile, interactive: true).editing(profile), false)
+    } catch is Vault.MissingItem {
+      // Do not turn a locked Keychain, an IPC failure or invalid data into a
+      // blank password form. Only a confirmed missing item permits re-entry.
+      if (profile.provider ?? .custom) == .custom, profile.mailboxDigest == nil {
+        throw Failure(L("cannotRecoverProfileIdentity"))
+      }
+      var blank = Credentials()
+      var proposed = profile
+      profile.provider?.apply(to: &proposed, credentials: &blank)
+      return (blank.editing(profile), true)
+    }
+  }
+
+  // Manual editing can reopen a declined prompt. Background checks cannot.
+  func verified(_ value: Credentials, for p: Profile, interactive: Bool = false) throws -> Credentials {
+    if let servers = value.servers, servers.profile != p.id { throw Failure(L("verifyServerOffline")) }
+    guard value.grant == nil, value.servers == nil else {
+      try rememberMailbox(value, for: p)
+      return value
+    }
+    guard (interactive || !declinedServers.contains(p.id)),
+          let current = prefs.profiles.first(where: { $0.id == p.id }),
+          current.key == p.key, MailServers(current) == MailServers(p),
+          p.imap.valid, p.smtp.valid, ["TLS", "STARTTLS"].contains(p.imap.security),
+          ["TLS", "STARTTLS"].contains(p.smtp.security)
+    else { throw Failure(L("verifyServerOffline")) }
+    // Two background Keychain reads may both have started before the first
+    // approval. Never overwrite a newer secret with the stale result.
+    if migratedKeys.contains(p.key) {
+      let fresh = try credentials(for: p)
+      guard fresh.servers == MailServers(p) else { throw Failure(L("verifyServerOffline")) }
+      return fresh
+    }
+    guard p.address.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else {
+      throw Failure(L("verifyServerOffline"))
+    }
+    declinedServers.insert(p.id)
+    guard confirmServers(p), prefs.profiles.contains(where: {
+      $0.id == p.id && $0.key == p.key && MailServers($0) == MailServers(p)
+    }) else { throw Failure(L("verifyServerOffline")) }
+    let approved = value.editing(p)
+    try updateCredentials(p.key, approved)
+    migratedKeys.insert(p.key)
+    declinedServers.remove(p.id)
+    try rememberMailbox(approved, for: p)
+    return approved
+  }
+
+  // Migrate on the first approved read, without unlocking paused profiles on startup.
+  private func rememberMailbox(_ value: Credentials, for p: Profile) throws {
+    guard value.servers == MailServers(p), !value.imap.login.isEmpty,
+          var current = prefs.profiles.first(where: { $0.id == p.id }),
+          current.key == p.key, MailServers(current) == MailServers(p), current.mailboxDigest == nil
+    else { return }
+    current.mailboxDigest = current.digest(for: value.imap.login)
+    try replace(current)
+  }
+
   func network(_ action: String, _ p: Profile) async throws -> Request {
+    guard let current = prefs.profiles.first(where: { $0.id == p.id }), current.key == p.key,
+          current.needsSignIn != true, p.needsSignIn != true else { throw Vault.MissingItem() }
     var r = request(action, p)
     let stored: Credentials
     if readCredentials == nil {
@@ -641,7 +938,11 @@ private struct FolderState: Decodable {
     } else {
       stored = try credentials(for: p)
     }
-    let credentials = try await MailAuthorization.credentials(stored, key: p.key)
+    let verified = try self.verified(stored, for: p)
+    let credentials = try await MailAuthorization.credentials(verified, key: p.key)
+    guard prefs.profiles.contains(where: { $0.id == p.id && $0.key == p.key && $0.needsSignIn != true }) else {
+      throw Failure(L("profileSettingsHaveChangedReopenThem"))
+    }
     let sending = action == "send" || action == "sendMailing"
     r.endpoint = sending ? p.smtp : p.imap
     r.secret = try credentials.secret(smtp: sending, for: p)
@@ -1118,14 +1419,26 @@ private struct FolderState: Decodable {
     summary.BodyDeferred = true
     thread[index] = summary
   }
-  func restoreIfNeeded(_ item: Letter) async {
-    guard let p = profile,
-      (item.Version ?? 0) < 1
+  private struct Download: Hashable {
+    let profile: UUID
+    let id: Int64
+  }
+  @Published private var downloading = Set<Download>()
+  func isDownloading(_ id: Int64) -> Bool {
+    guard let selected else { return false }
+    return downloading.contains(Download(profile: selected, id: id))
+  }
+  func restoreIfNeeded(_ item: Letter, requested: Bool = false) async {
+    guard let p = profile, requested || p.awaitingRecoveryResume != true,
+      (requested && item.NeedsDownload == true) || (item.Version ?? 0) < 1
         || (item.Version == 1
           && item.HTML?.range(
             of: #"<img\b(?![^>]*\ssrc=)[^>]*>"#, options: [.regularExpression, .caseInsensitive])
             != nil)
     else { return }
+    let key = Download(profile: p.id, id: item.id)
+    guard downloading.insert(key).inserted else { return }
+    defer { downloading.remove(key) }
     let token = readerGeneration
     do {
       var restore = try await network("restore", p)
@@ -1139,12 +1452,16 @@ private struct FolderState: Decodable {
       }
     } catch {
       if token == readerGeneration {
+        if requested { alert = error.localizedDescription }
         statuses[p.id] = L("openedTheLocalCopy") + error.localizedDescription
       }
     }
   }
   // Persist the click first. A long history import must not delay the server flag.
-  func submitSeen(_ p: Profile) {
+  func submitSeen(_ profile: Profile) {
+    // The local write already queued this flag. A full sync flushes it on resume.
+    guard let p = prefs.profiles.first(where: { $0.id == profile.id }),
+          p.awaitingRecoveryResume != true else { return }
     flagsChanged.insert(p.id)
     guard flagWrites.insert(p.id).inserted else { return }
     Task {
@@ -1229,7 +1546,9 @@ private struct FolderState: Decodable {
   }
   func resumeSync(_ p: Profile) {
     guard !busy.contains(p.id), var current = prefs.profiles.first(where: { $0.id == p.id }) else { return }
+    guard current.needsSignIn != true else { alert = L("missingAccountCredentials"); return }
     current.syncPaused = false
+    current.awaitingRecoveryResume = nil
     do { try replace(current) } catch { statuses[p.id] = error.localizedDescription; return }
     sync(current, source: .resume)
   }
@@ -1560,7 +1879,7 @@ private struct FolderState: Decodable {
   }
   // Joining a large selection and formatting each date should not block scrolling.
   private nonisolated static func forwardDraft(
-    _ letters: [Letter], source: Int64?, from: String, directory: URL
+    _ letters: [Letter], source: Int64?, from: String, profileID: UUID
   ) async -> Draft? {
     guard let first = letters.first else { return nil }
     var copy = Draft(forwardSource: source, from: from, subject: "Fwd: " + first.Subject)
@@ -1572,7 +1891,7 @@ private struct FolderState: Decodable {
       copy.body += L("subjectLabel") + msg.Subject + "\n\n"
       copy.body += msg.Body
       for file in msg.Files ?? [] {
-        let path = directory.appendingPathComponent(file.Key).path
+        let path = Draft.attachmentReference(profile: profileID, key: file.Key)
         if names[path] == nil {
           copy.paths.append(path)
           names[path] = file.Name
@@ -1589,8 +1908,8 @@ private struct FolderState: Decodable {
         var r = request("forwardLetters", p)
         r.ids = ids
         let letters = try await call(r, [Letter].self)
-        let directory = paths.attachments.appendingPathComponent(p.id.uuidString)
-        guard let copy = await Self.forwardDraft(letters, source: source, from: p.address, directory: directory),
+        guard !letters.contains(where: { $0.NeedsDownload == true }) else { throw Failure(L("downloadBeforeForward")) }
+        guard let copy = await Self.forwardDraft(letters, source: source, from: p.address, profileID: p.id),
           selected == p.id, navigation == revision, draftKey == previousKey, opened == previousMessage
         else { return }
         draftKey = UUID().uuidString
@@ -1691,7 +2010,20 @@ private struct FolderState: Decodable {
     do {
       var r = request("editDraft", p)
       r.id = row.id
-      let letter = try await call(r, Letter.self)
+      var letter = try await call(r, Letter.self)
+      if letter.NeedsDownload == true {
+        guard token == readerGeneration, navigation == revision, selected == p.id else { return }
+        let prompt = NSAlert()
+        prompt.messageText = L("downloadDraft")
+        prompt.addButton(withTitle: L("cancel"))
+        prompt.addButton(withTitle: L("downloadMessage"))
+        guard prompt.runModal() == .alertSecondButtonReturn else { return }
+        var download = try await network("restore", p)
+        download.id = row.id
+        guard try await call(download, Bool.self) else { return }
+        letter = try await call(r, Letter.self)
+        guard letter.NeedsDownload != true else { return }
+      }
       guard token == readerGeneration, navigation == revision, selected == p.id, inDrafts || searchesProfile else { return }
       if FileManager.default.fileExists(atPath: draftURL(p, key).path) {
         compose(savedKey: key)
@@ -1699,9 +2031,8 @@ private struct FolderState: Decodable {
       }
       var copy = Draft(from: p.address, to: letter.To, cc: letter.CC, subject: letter.Subject,
                        body: letter.Body, html: letter.HTML ?? "", parent: letter.replyParent ?? "", refs: letter.Refs ?? [])
-      let directory = paths.attachments.appendingPathComponent(p.id.uuidString)
       for file in letter.Files ?? [] {
-        let path = directory.appendingPathComponent(file.Key).path
+        let path = Draft.attachmentReference(profile: p.id, key: file.Key)
         if !copy.paths.contains(path) { copy.paths.append(path) }
         if copy.filenames == nil { copy.filenames = [:] }
         copy.filenames?[path] = file.Name

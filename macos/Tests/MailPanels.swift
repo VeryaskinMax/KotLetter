@@ -95,12 +95,55 @@ func buttonNamed(_ name: String) -> AXUIElement? {
   find { string($0,kAXRoleAttribute) == "AXButton" &&
     [string($0,kAXTitleAttribute),string($0,kAXDescriptionAttribute)].contains(name) }
 }
+// A saved small window can leave virtualized rows and the resize handle offscreen.
+if CommandLine.arguments.contains("--tall-window") {
+  wait("окно приложения") { (attr(root,kAXWindowsAttribute) as? [AXUIElement])?.first != nil }
+  guard let main = (attr(root,kAXWindowsAttribute) as? [AXUIElement])?.first,
+        let screen = NSScreen.main else { fail("Окно приложения") }
+  var origin = CGPoint(x:screen.visibleFrame.minX + 10, y:screen.frame.maxY - screen.visibleFrame.maxY + 4)
+  var bounds = CGSize(width:min(1120, screen.visibleFrame.width - 20), height:min(960, screen.visibleFrame.height - 8))
+  guard let point = AXValueCreate(.cgPoint, &origin), let size = AXValueCreate(.cgSize, &bounds),
+        AXUIElementSetAttributeValue(main, kAXPositionAttribute as CFString, point) == .success,
+        AXUIElementSetAttributeValue(main, kAXSizeAttribute as CFString, size) == .success else { fail("Размер окна") }
+  Thread.sleep(forTimeInterval:0.5)
+  print("Window", rect(main).size)
+}
 if !Set(CommandLine.arguments).isDisjoint(with: ["--compose-extras", "--mailing-layout", "--mailing", "--sender"]) {
   // Give NSWorkspace time to deliver the activation notification before sending events.
   wait("активация тестового окна") {
     RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   }
+}
+// The default UI host has a custom profile with two synthetic passwords.
+if CommandLine.arguments.contains("--server-change") {
+  wait("настройки") { control("settings") != nil }
+  press("settings")
+  wait("выбор вкладки") { control("settings-tab-1") != nil }
+  press("settings-tab-1")
+  wait("редактор профиля") { buttonNamed("Редактировать профиль") != nil }
+  guard let edit = buttonNamed("Редактировать профиль"),
+        AXUIElementPerformAction(edit, kAXPressAction as CFString) == .success else { fail("Профиль недоступен") }
+  func field(_ host: String) -> AXUIElement? {
+    find { string($0, kAXRoleAttribute) == "AXTextField" && string($0, kAXValueAttribute) == host }
+  }
+  let original = "smtp.example.test", changed = "other.example.test"
+  wait("сервер отправки") { field(original) != nil }
+  guard control("server-password-required") == nil else { fail("Пароль очищен до изменения сервера") }
+  for (before, after) in [(original, changed), (changed, original)] {
+    guard let input = field(before),
+          AXUIElementSetAttributeValue(input, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+          AXUIElementSetAttributeValue(input, kAXValueAttribute as CFString, after as CFString) == .success
+    else { fail("Поле сервера") }
+    keyPress(48)
+    wait("предупреждение и запрет проверки со старым паролем") {
+      field(after) != nil && control("server-password-required") != nil &&
+        control("profile-check").map { attr($0,kAXEnabledAttribute) as? Bool == false } == true
+    }
+  }
+  press("cancel-profile")
+  print("PASS changing the server clears saved authorization and keeps the prompt until re-entry")
+  exit(0)
 }
 // Start the host with --mapping-fixture, optionally -KotLetterLanguage en.
 if CommandLine.arguments.contains("--folder-counts") {
@@ -199,17 +242,25 @@ if CommandLine.arguments.contains("--sender") {
   composeNew()
   wait("адрес открытого профиля") { from("fixture@example.test") }
   enterText("compose-to", "recipient@example.test")
+  keyPress()
+  wait("получатель добавлен до смены профиля") { buttonNamed("Убрать recipient@example.test") != nil }
   enterText("compose-subject", "Sender switch fixture")
+  keyPress(48)
+  func subjectEntered() -> Bool {
+    control("compose-subject").map { string($0,kAXValueAttribute) == "Sender switch fixture" } == true
+  }
+  wait("тема введена до смены профиля") { subjectEntered() }
   press("compose-from")
   let choice = "choice-00000000-0000-0000-0000-000000000022"
   wait("меню отправителя") { control(choice) != nil }
   press(choice)
   wait("смена отправителя") { from("second@example.test") && control(choice) == nil }
-  guard row("Письмо 100") != nil, buttonNamed("Убрать recipient@example.test") != nil,
-        control("compose-subject").map({ string($0,kAXValueAttribute) == "Sender switch fixture" }) == true
-  else { fail("Список, тема или получатели изменились") }
+  wait("список сохранён после смены профиля") { row("Письмо 100") != nil }
+  wait("получатель сохранён после смены профиля") { buttonNamed("Убрать recipient@example.test") != nil }
+  wait("тема сохранена после смены профиля") { subjectEntered() }
   press("compose-submit")
-  wait("адрес в подтверждении") { text("От: second@example.test") && control("confirm-send") != nil }
+  wait("подтверждение отправки") { control("confirm-send") != nil }
+  wait("адрес в подтверждении") { text("От: second@example.test") }
   press("confirm-send")
   wait("тестовый модуль подтвердил выбор профиля SMTP") { control("compose-submit") == nil }
   composeNew()
@@ -277,6 +328,9 @@ if CommandLine.arguments.contains("--compose-extras") {
   wait("письмо закрыто") { control("compose-resize") == nil }
   composeNew()
   wait("сохранённая высота") { control("compose-resize") != nil && abs(grip().midY - base - 43) < 3 }
+  // As with a newly opened reply, let the sheet finish its animation
+  // before sending a drag in screen coordinates.
+  Thread.sleep(forTimeInterval: 0.6)
   resize(-43)
   print("PASS resize new message in both directions and restore on reopen")
   enterText("compose-to", "new")
@@ -740,6 +794,7 @@ if CommandLine.arguments.contains("--move-progress") {
 if CommandLine.arguments.contains("--move-rules") {
   // Start the host with --scroll-fixture --profile-fixture --inspect-pointer.
   func moveToWork(_ subject: String) {
+    wait("строка после обновления списка " + subject) { row(subject) != nil }
     guard let item = row(subject) else { fail(subject) }
     press("select-" + String(string(item, kAXIdentifierAttribute).dropFirst("letter-".count)))
     wait("выделено письмо") { control("popup-Переместить в папку") != nil }
@@ -800,6 +855,7 @@ if CommandLine.arguments.contains("--related-scroll") {
     guard AXUIElementSetAttributeValue(bar as! AXUIElement,kAXValueAttribute as CFString,value as CFNumber) == .success
     else { fail("Прокрутка истории отправителя") }
   }
+  wait("появление строки рассылки") { row("Письмо 096") != nil }
   guard let news = row("Письмо 096") else { fail("Письмо рассылки") }
   press(string(news,kAXIdentifierAttribute))
   wait("первая порция по умолчанию") { count(20) }

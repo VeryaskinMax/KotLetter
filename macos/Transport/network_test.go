@@ -264,6 +264,31 @@ func TestIMAPDownloadOverTLS(t *testing.T) {
 	if target.Seen {
 		t.Fatal("fetch marked unread message seen")
 	}
+	// Exercise the wire format BODY[]<offset> returned by an IMAP server,
+	// including nonzero offsets used when assembling an on-demand download.
+	var uid uint32
+	if err = s.QueryRow("SELECT uid FROM messages WHERE id=?", target.ID).Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Select("INBOX", true); err != nil {
+		t.Fatal(err)
+	}
+	whole, _, err := c.fetch(uid)
+	if err != nil || whole == nil {
+		t.Fatal("missing full message", err)
+	}
+	src, err := io.ReadAll(whole)
+	if err != nil || len(src) < 23 {
+		t.Fatal(err, len(src))
+	}
+	piece, err := c.fetchWindow([]uint32{uid}, 7, 16)
+	if err != nil || piece[uid].body == nil {
+		t.Fatal("missing partial message", err)
+	}
+	data, err := io.ReadAll(piece[uid].body)
+	if err != nil || string(data) != string(src[7:23]) {
+		t.Fatal("partial fetch mismatch", err)
+	}
 	if err = s.markOpened(target.ID); err != nil {
 		t.Fatal(err)
 	}

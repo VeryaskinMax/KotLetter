@@ -73,7 +73,7 @@ func TestDisabledFolderCacheChoices(t *testing.T) {
 func TestDiscardOnlyUnreferencedMailboxAttachments(t *testing.T) {
 	r, s, _ := setup(t)
 	makeFile := func(contents string) file {
-		f, e := saveFile(s.dir, "image.png", strings.NewReader(contents))
+		f, e := saveFile(s.files, "image.png", strings.NewReader(contents))
 		if e != nil {
 			t.Fatal(e)
 		}

@@ -7,7 +7,7 @@ import SwiftUI
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("KotLetter-signature-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let paths = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
-    let m = MailModel(paths: paths, readCredentials: { _ in Credentials() })
+    let m = MailModel(paths: paths, readCredentials: { account in Credentials().editing(account) })
     var a = Profile()
     a.address = "a@example.test"
     a.signature = MailSignature(text:"Тест подписи", html:"<b>Тест подписи</b>")

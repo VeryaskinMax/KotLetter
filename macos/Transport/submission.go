@@ -149,7 +149,7 @@ func (s *store) resolvePendingSent(r request) error {
 		if err != nil {
 			return err
 		}
-		m, err := parse(bytes.NewReader(wire), 0, s.dir)
+		m, err := parseComplete(bytes.NewReader(wire), bytes.NewReader(wire), 0, s.files)
 		if err != nil {
 			return err
 		}

@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">A native macOS mail client for multiple IMAP accounts, with local search and a separate inbox for each profile.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.3">Release 1.2.3</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.4">Release 1.2.4</a> · <a href="LICENSE">MIT</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -11,7 +11,7 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.2.3 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.3/KotLetter-1.2.3-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.3/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
+[Download the 1.2.4 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.4/KotLetter-1.2.4-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.4/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
 ### First launch from the DMG
 
@@ -20,7 +20,7 @@ KotLetter uses a local signing certificate. Apple has not notarized this build a
 1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
 
    ```sh
-   grep '  KotLetter-1.2.3-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.2.4-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
@@ -114,7 +114,23 @@ KotLetter uses IMAP IDLE for inbox changes where supported, with periodic checks
 
 The default data directory is `~/.config/kotletter/`. Saved credentials use macOS Keychain. Local mail databases and exported files are separate from the Keychain, so protect them and their backups.
 
-Remote images inside messages load on request by default. You can allow them once, trust a sender, or choose to always or never load them. Sender website icons use a separate lookup that can contact the sender’s domain. See [Privacy](PRIVACY.md) for details.
+**Upgrading from 1.2.3 or earlier** — Before connecting with a saved password, check the IMAP and SMTP hosts, ports and encryption shown for each profile. Confirm only servers you recognize. If you choose to stay offline, downloaded mail remains available. Open the profile in Settings to confirm later. A change to either server requires a new password for that server.
+
+Remote images load on request by default. The choice applies to the current message. Older sender lists are kept for review and removal only. Online sender icons are off by default. Turning off online icons or choosing **Never** stops ongoing icon downloads. See [Privacy](PRIVACY.md).
+
+When you restore settings from a backup, KotLetter turns off online sender icons. Remote images load on request. If you selected **Never load images** in the backup, that setting stays in effect.
+
+After recovery you can read downloaded mail locally. KotLetter keeps read status changes on your Mac and skips automatic downloads of original messages until you resume sync for each profile. You can still download a message explicitly. An ordinary pause works as before.
+
+During recovery KotLetter uses only current Keychain references. If they are missing, mail stays offline. To sign in again, use the original IMAP username. If KotLetter cannot verify it, keep your local mail and add a separate profile. Profiles added after the backup can be restored offline from Settings when their current Keychain entries contain the necessary account details.
+
+When the current index records a profile removal, restoring an older backup skips that profile. If removal was interrupted, review the local database ID in Settings → Mail Profiles and confirm removal of the remaining local data and Keychain entry. An unexpectedly missing database still stops recovery.
+
+If you keep attachments separately, connect the original drive and confirm the folder once when prompted. Builds 39 and 40 did not record whether you approved the folder, so you will be asked again. You can cancel and confirm later in Settings → Mail Profiles. Downloaded messages remain readable. Until KotLetter verifies the original folder, it pauses operations that need attachments and keeps pending cleanup tasks for both profiles and deselected folders. Reconnect the drive and restart KotLetter to retry both. Existing drafts now use the current attachment folder after a move. Files you added manually still need to be available at their original paths.
+
+If the attachment drive is disconnected, KotLetter keeps the removal pending. Reconnect the original drive and retry cleanup in Mail Profiles or restart KotLetter. For each unfinished removal from an earlier build, check the profile ID and attachment folder, then confirm once. After recovery, unfinished removals still require separate confirmation.
+
+For messages over 32 MiB, KotLetter keeps the headers and offers a manual download up to 128 MiB. Use webmail for larger messages. If the decoded text exceeds 4 MiB or there are more than 512 parts, the original message is available as an EML attachment. KotLetter applies the macOS quarantine attribute to saved mail attachments and temporary copies for Quick Look.
 
 ## Technology
 
@@ -129,7 +145,7 @@ Remote images inside messages load on request by default. You can allow them onc
 
 ## Build from source
 
-Install Apple Command Line Tools with the macOS SDK, Go 1.26.1 and Python 3.10 or newer. Keep CGO enabled. The first build downloads the dependencies pinned in [go.mod](macos/Transport/go.mod).
+Install Apple Command Line Tools with the macOS SDK, Go 1.26.12 and Python 3.10 or newer. Keep CGO enabled. The first build downloads the dependencies pinned in [go.mod](macos/Transport/go.mod).
 
 ```sh
 git clone https://github.com/VeryaskinMax/KotLetter.git

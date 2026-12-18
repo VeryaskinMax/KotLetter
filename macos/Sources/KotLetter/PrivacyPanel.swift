@@ -25,6 +25,13 @@ struct PrivacyPanel: View {
         Text(L("loadingRemoteImagesMayTellThe"))
           .font(.callout).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)
         Divider()
+        Toggle(L("senderLogoDownloads"), isOn: Binding(
+          get: { model.prefs.downloadSenderLogos == true },
+          set: { enabled in save { $0.downloadSenderLogos = enabled } }
+        )).disabled(model.prefs.imageLoading == .never).accessibilityIdentifier("sender-logo-downloads")
+        Text(L("senderLogoPrivacy")).font(.callout).foregroundStyle(MailStyle.muted)
+          .fixedSize(horizontal: false, vertical: true)
+        Divider()
         Text(L("allowedSenders")).font(.headline)
         Text(L("exceptionsApplyOnlyWhenImagesLoad"))
           .font(.callout).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)

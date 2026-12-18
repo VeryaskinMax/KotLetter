@@ -106,7 +106,47 @@ private final class NoTokenRedirect: NSObject, URLSessionTaskDelegate {
     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+struct MailServers: Codable, Equatable {
+  let profile: UUID
+  let imap, smtp: Endpoint
+
+  init(_ p: Profile) {
+    profile = p.id
+    imap = p.imap
+    smtp = p.smtp
+  }
+
+  @MainActor static func confirm(_ p: Profile) -> Bool {
+    let box = NSAlert()
+    box.messageText = L("verifyMailServers")
+    box.informativeText = L("verifyServerPrompt", p.address, p.imap.host, String(p.imap.port), p.imap.security,
+                            p.smtp.host, String(p.smtp.port), p.smtp.security)
+    box.addButton(withTitle: L("keepOffline"))
+    box.addButton(withTitle: L("confirmServers"))
+    return box.runModal() == .alertSecondButtonReturn
+  }
+}
+
 extension Credentials {
+  // A changed destination invalidates only its own password. A different profile
+  // must never inherit either password, even if both servers are identical.
+  func editing(_ p: Profile) -> Credentials {
+    var value = self
+    if grant == nil, let servers {
+      if servers.profile != p.id || servers.imap != p.imap { value.imap.password = "" }
+      if servers.profile != p.id || servers.smtp != p.smtp { value.smtp.password = "" }
+    }
+    value.servers = MailServers(p)
+    value.recoveryAddress = p.address
+    value.recoveryProvider = p.provider
+    return value
+  }
+
+  func forSave(_ p: Profile) throws -> Credentials {
+    guard grant != nil || servers == MailServers(p) else { throw Failure(L("verifyServerOffline")) }
+    return self
+  }
+
   func secret(smtp outgoing: Bool, for profile: Profile) throws -> Secret {
     var secret = outgoing ? smtp : imap
     if let grant {
@@ -116,6 +156,10 @@ extension Credentials {
         (outgoing ? expected.smtp : expected.imap) == (outgoing ? profile.smtp : profile.imap)
       else { throw Failure(L("theServerSettingsDoNotMatch")) }
       secret.bearer = true; secret.password = grant.access
+    } else {
+      guard let servers, servers.profile == profile.id,
+            (outgoing ? servers.smtp : servers.imap) == (outgoing ? profile.smtp : profile.imap),
+            secret.bearer != true else { throw Failure(L("verifyServerOffline")) }
     }
     return secret
   }

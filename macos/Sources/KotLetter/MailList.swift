@@ -459,7 +459,7 @@ struct MailList: View {
             threadButton(row)
             compactMetadata(row, date: date, hovered: hovered)
           } else {
-            SenderAvatar(name: name, address: showRecipient ? row.Recipients?.first ?? "" : row.Address, size: Columns.avatar)
+            SenderAvatar(name: name, address: showRecipient ? row.Recipients?.first ?? "" : row.Address, size: Columns.avatar, allowDownload: m.prefs.allowLogoRequests)
               .allowsHitTesting(false).accessibilityHidden(true)
             if row.Seen {
               Color.clear.frame(width: Columns.unread, height: Columns.unread).allowsHitTesting(false)
@@ -607,7 +607,7 @@ struct MailList: View {
           Task { await m.read(child, revealMember: true) }
         } label: {
           HStack(spacing: 8) {
-            SenderAvatar(name: name, address: child.Address, size: 26)
+            SenderAvatar(name: name, address: child.Address, size: 26, allowDownload: m.prefs.allowLogoRequests)
             VStack(alignment: .leading, spacing: 3) {
               HStack {
                 Text(name).fontWeight(.semibold)

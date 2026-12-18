@@ -14,8 +14,8 @@ import SwiftUI
     var secrets: [UUID: Credentials] = [:]
     let model = MailModel(
       paths: Locations(root: root, attachments: root.appendingPathComponent("attachments")),
-      readCredentials: { secrets[$0] ?? Credentials(imap: Secret(login: "anna", password: "fixture"), smtp: Secret(login: "anna", password: "fixture")) },
-      insertCredentials: { secrets[$0] = $1 })
+      readCredentials: { (secrets[$0.key] ?? Credentials(imap: Secret(login: "anna", password: "fixture"), smtp: Secret(login: "anna", password: "fixture"))).editing($0) },
+      insertCredentials: { secrets[$0] = $1 }, updateCredentials: { secrets[$0] = $1 }, removeCredentials: { secrets[$0] = nil })
     var p = Profile()
     p.imap.host = "imap.example.test"
     p.smtp.host = "smtp.example.test"

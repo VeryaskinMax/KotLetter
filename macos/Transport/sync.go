@@ -333,7 +333,7 @@ func (s *store) download(r request, c server, p plan, ids []uint32, initial bool
 		if src == nil {
 			continue
 		}
-		m, e := parse(src, stamp, s.dir)
+		m, e := parse(src, stamp, s.files)
 		if e != nil {
 			return stepError("Чтение MIME", id, atStage(e, "decode", "", p.folder.Local, nil))
 		}

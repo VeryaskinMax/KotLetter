@@ -1,4 +1,18 @@
-# KotLetter 1.2.3
+# KotLetter 1.2.4
+
+- Check both mail servers once per existing password-based profile. Downloaded mail remains available offline until you approve.
+- Approve remote images per message in on-request mode. Previous sender lists remain visible. Downloading logos from websites is now opt-in. Turning it off stops ongoing downloads.
+- Restoring settings from a backup disables online logos and automatic image loading. A saved “Never load images” setting stays in effect.
+- After recovery, read status changes stay local and automatic downloads of original messages wait until you resume sync for each profile. An ordinary pause works as before.
+- Recovery ignores old password references and checks the original IMAP username on sign-in. If current references are unavailable, mail stays offline. Profiles added after the backup can be restored separately from Settings when their Keychain entries contain the required details.
+- Recovery skips profiles recorded as removed. Confirm any interrupted profile removal separately in Mail Profiles after recovery.
+- Profile removal waits for the original attachment drive and folder. Confirm each unfinished removal from earlier builds once after checking the profile ID and folder path.
+- Confirm a separate attachment folder once after upgrading from an earlier build. KotLetter checks the folder before reading, saving or deleting attachments. Cleanup for deselected folders waits for the original drive. Drafts keep access to received attachments after a move, and cleanup preserves files still used by drafts.
+- Download messages larger than 32 MiB manually, up to 128 MiB. The original EML remains available when text or part counts exceed display limits.
+- Saved mail attachments and Quick Look copies carry the macOS quarantine attribute. Local files have stricter permissions. KotLetter retries cleanup after interrupted profile removal or password changes.
+- Updated Go, SQLite and mail worker dependencies. Release checks now include govulncheck.
+
+## KotLetter 1.2.3
 
 - Read release notes in the update window before downloading. When updating from 1.2.2 or later, Sparkle shows the notes in the language selected in KotLetter.
 

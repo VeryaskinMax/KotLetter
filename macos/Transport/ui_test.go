@@ -34,6 +34,12 @@ func TestUIBridge(t *testing.T) {
 		defer release()
 	}
 	switch r.Action {
+	case "mailView":
+		if r.Endpoint.Host == "read-error.example.test" {
+			e = notice("test read failure")
+		} else {
+			value, e = run(r, func(progress) {})
+		}
 	case "syncDrafts":
 		value = true // test host must never log into an external IMAP server
 	case "applyMoveRules":
@@ -304,7 +310,12 @@ func TestUIBridge(t *testing.T) {
 		s, e = openStore(r)
 		if e == nil {
 			defer s.Close()
-			e = s.synchronize(r, c, func(p progress) { enc.Encode(map[string]any{"progress": p}); time.Sleep(1 * time.Second) })
+			if r.Endpoint.Host == "attachments.example.test" {
+				c.boxes["INBOX"].data[5] = "From: sender@example.test\r\nSubject: Sample\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=sample.bin\r\n\r\nreceived attachment"
+				e = s.synchronize(r, c, func(progress) {})
+			} else {
+				e = syncUIFixture(r, s, c, func(p progress) { enc.Encode(map[string]any{"progress": p}); time.Sleep(1 * time.Second) })
+			}
 		}
 		value = true
 	default:
@@ -339,4 +350,56 @@ func comparisonThread(s *store) error {
 		}
 	}
 	return nil
+}
+
+// A timer tick starts a new worker. The test server must remember moves made
+// by the previous worker, or it silently puts the mail back in the inbox.
+func syncUIFixture(r request, s *store, c *fixture, report func(progress)) error {
+	if r.Endpoint.Host != "imap.example.test" {
+		return s.synchronize(r, c, report)
+	}
+	path := filepath.Join(r.Root, r.Profile+"-fixture.json")
+	mail := make(map[string]map[uint32]string)
+	if data, err := os.ReadFile(path); err == nil {
+		if err = json.Unmarshal(data, &mail); err != nil {
+			return err
+		}
+		for name, box := range c.boxes {
+			if saved := mail[name]; saved != nil {
+				box.data = saved
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := s.synchronize(r, c, report); err != nil {
+		return err
+	}
+	for name, box := range c.boxes {
+		mail[name] = box.data
+	}
+	data, err := json.Marshal(mail)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0600)
+}
+
+func TestUITimerPreservesMoveAcrossWorkers(t *testing.T) {
+	r, s, c := setup(t)
+	r.Endpoint.Host = "imap.example.test"
+	r.Size = 100
+	syncOK(t, r, s, c)
+	if _, err := s.Exec("UPDATE messages SET pending='Filed' WHERE remote='INBOX' AND uid=5"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := syncUIFixture(r, s, newFixture(), func(progress) {}); err != nil {
+			t.Fatal(err)
+		}
+		if count(t, s, "SELECT count(*) FROM messages WHERE remote='INBOX'") != 4 ||
+			count(t, s, "SELECT count(*) FROM messages WHERE remote='Filed'") != 2 {
+			t.Fatal("the next worker lost the confirmed move")
+		}
+	}
 }

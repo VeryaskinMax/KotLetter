@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 // The decision belongs to this copy of the message, even when two accounts
-// have identical local row IDs. Only explicit sender exceptions are persisted.
+// have identical local row IDs. A From address is not proof of identity.
 struct ProtectedMessageBody: View {
   let message: Letter
   let profileID: UUID
@@ -21,32 +21,23 @@ struct ProtectedMessageBody: View {
     if model.prefs.imageLoading == .ask, !allowed,
       message.ExternalImages == true || HTMLMessage.hasRemoteImages(message.HTML) {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) { imageActions(sender, key) }
-        VStack(alignment: .leading, spacing: 6) { imageActions(sender, key) }
+        HStack(spacing: 10) { imageActions(key) }
+        VStack(alignment: .leading, spacing: 6) { imageActions(key) }
       }
       .font(.callout).padding(10).frame(maxWidth: .infinity, alignment: .leading)
       .background(MailStyle.sidebar, in: RoundedRectangle(cornerRadius: 8))
     }
     MessageBody(message: message, files: files, fontSize: fontSize, viewportHeight: viewportHeight,
-                selectedText: selectedText, allowRemote: allowed)
+                selectedText: selectedText, allowRemote: allowed, locations: model.paths)
       .id(key)
       .onChange(of: model.prefs.imageLoading) { revealed = nil }
   }
 
-  @ViewBuilder private func imageActions(_ sender: String, _ key: String) -> some View {
+  @ViewBuilder private func imageActions(_ key: String) -> some View {
     Label(L("remoteImagesAreHidden"), systemImage: "photo").foregroundStyle(MailStyle.muted)
     Button(L("showImages")) { revealed = key }
       .buttonStyle(MailButtonStyle()).foregroundStyle(Color.accentColor)
       .accessibilityIdentifier("images-once")
-    if !sender.isEmpty {
-      Button(L("alwaysAllowThisSender")) {
-        guard var profile = model.prefs.profiles.first(where: { $0.id == profileID }) else { return }
-        profile.imageSenders = Array(Set((profile.imageSenders ?? []) + [sender])).sorted()
-        do { try model.replace(profile) } catch { model.alert = error.localizedDescription }
-      }.buttonStyle(MailButtonStyle()).foregroundStyle(Color.accentColor)
-        .help(L("allowRemoteImagesInMessagesFrom") + sender)
-        .accessibilityIdentifier("images-sender")
-    }
   }
 }
 
@@ -55,10 +46,8 @@ extension Preferences {
     switch imageLoading {
     case .always: return true
     case .never: return false
-    case .ask: if requested { return true }
+    case .ask: return requested
     }
-    guard !address.isEmpty else { return false }
-    return profiles.first(where: { $0.id == id })?.imageSenders?.contains(address.lowercased()) == true
   }
 }
 
@@ -69,13 +58,14 @@ struct MessageBody: View {
   let viewportHeight: CGFloat
   var selectedText: (String) -> Void = { _ in }
   var allowRemote = false
+  var locations: Locations?
   @ViewState private var height = 220.0
 
   var body: some View {
     if let html = message.HTML, !html.isEmpty {
       HTMLMessage(
         html: html, attachments: message.Files ?? [], directory: files, fontSize: fontSize,
-        viewportHeight: viewportHeight, height: $height, selectedText: selectedText, allowRemote: allowRemote
+        viewportHeight: viewportHeight, height: $height, selectedText: selectedText, allowRemote: allowRemote, locations: locations
       )
       .frame(maxWidth: .infinity).frame(height: min(viewportHeight, height))
     } else {
@@ -182,7 +172,9 @@ private struct SelectableBody: NSViewRepresentable {
 final class MessageImages: NSObject, WKURLSchemeHandler {
   let files: [String: Attachment]
   let directory: URL
-  init(_ attachments: [Attachment], _ directory: URL) {
+  let locations: Locations?
+  init(_ attachments: [Attachment], _ directory: URL, _ locations: Locations?) {
+    self.locations = locations
     files = Dictionary(attachments.map { ($0.Key, $0) }, uniquingKeysWith: { first, _ in first })
     self.directory = directory
   }
@@ -193,8 +185,7 @@ final class MessageImages: NSObject, WKURLSchemeHandler {
       let media = f.Media,
       ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif"].contains(
         media),
-      let data = try? Data(
-        contentsOf: directory.appendingPathComponent(f.Key), options: .mappedIfSafe)
+      let locations, let data = try? locations.readAttachment(directory.appendingPathComponent(f.Key))
     else {
       task.didFailWithError(URLError(.fileDoesNotExist))
       return
@@ -237,6 +228,7 @@ struct HTMLMessage: NSViewRepresentable {
   var selectedText: (String) -> Void = { _ in }
 
   var allowRemote = false
+  var locations: Locations?
   // Cached messages may predate ExternalImages. Include CSS backgrounds and
   // quoted image-set candidates, without prompting for data: or CID images.
   static func hasRemoteImages(_ html: String?) -> Bool {
@@ -334,7 +326,7 @@ struct HTMLMessage: NSViewRepresentable {
     let cfg = WKWebViewConfiguration()
     cfg.websiteDataStore = .nonPersistent()
     cfg.defaultWebpagePreferences.allowsContentJavaScript = false
-    cfg.setURLSchemeHandler(MessageImages(attachments, directory), forURLScheme: "kotletter-image")
+    cfg.setURLSchemeHandler(MessageImages(attachments, directory, locations), forURLScheme: "kotletter-image")
     let content = cfg.userContentController
     content.add(context.coordinator, contentWorld: .defaultClient, name: "layout")
     content.add(context.coordinator, contentWorld: .defaultClient, name: "selection")

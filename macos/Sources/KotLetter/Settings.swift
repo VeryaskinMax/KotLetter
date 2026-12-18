@@ -30,6 +30,7 @@ struct SettingsPanel: View {
   @EnvironmentObject var m: MailModel
   @ViewState var editing: Profile?
   @ViewState private var checkOnOpen = false
+  @ViewState private var replacingMissing = false
   @ViewState private var mappingOnOpen = false
   @ViewState var deleting: Profile?
   @ViewState var secret = Credentials()
@@ -74,26 +75,52 @@ struct SettingsPanel: View {
         DiagnosticsPanel()
       } else if let p = editing {
         ProfileEditor(
-          profile: p, credentials: secret, checkOnOpen: checkOnOpen, mappingOnOpen: mappingOnOpen,
+          profile: p, credentials: secret, replacingMissing: replacingMissing,
+          checkOnOpen: checkOnOpen, mappingOnOpen: mappingOnOpen,
           done: { editing = nil },
           saved: { editing = nil; if mappingOnOpen { m.sheet = nil } }
         ).id(p.id)
       } else {
         HStack {
           Text(L("imapAndSMTPProfiles")).font(.headline)
+          if m.prefs.hasRetryableCleanup {
+            Button(L("retryCleanup")) {
+              do { try m.retryRemovals(); issue = "" } catch { issue = error.localizedDescription }
+            }
+          }
           Spacer()
           Button(L("addProfile")) {
             mappingOnOpen = false
             checkOnOpen = false
+            replacingMissing = false
             secret = Credentials()
             editing = Profile()
           }.accessibilityIdentifier("add-profile")
         }
-        if m.prefs.profiles.isEmpty {
+        if m.needsAttachmentApproval {
+          Button(L("verifyAttachmentFolder")) {
+            do { try m.requestAttachmentApproval(); issue = "" }
+            catch { issue = error.localizedDescription }
+          }.accessibilityIdentifier("verify-attachment-folder")
+        }
+        let recoveredJobs = (m.prefs.pendingRemovals ?? []).filter { $0.needsApproval }
+        if m.prefs.profiles.isEmpty && (m.prefs.retainedCredentials ?? []).isEmpty && recoveredJobs.isEmpty {
           Text(L("addYourFirstProfileToSee")).foregroundStyle(.secondary)
         }
         ScrollView {
           VStack(spacing: 8) {
+            if !recoveredJobs.isEmpty {
+              Text(L("recoveredProfileRemovals")).font(.callout).fixedSize(horizontal: false, vertical: true)
+              ForEach(recoveredJobs, id: \.id) { job in
+                RecoveredRemovalRow(job: job, issue: $issue)
+              }
+            }
+            if let refs = m.prefs.retainedCredentials, !refs.isEmpty {
+              Text(L("profilesOutsideBackup")).font(.callout).fixedSize(horizontal: false, vertical: true)
+              ForEach(refs) { ref in
+                RetainedProfileRow(ref: ref, issue: $issue)
+              }
+            }
             ForEach(m.prefs.profiles) { p in
               HStack(spacing: 10) {
                 ServiceIcon(provider: p.provider ?? MailProvider.detect(p.address)).frame(width: 34, height: 34)
@@ -152,6 +179,7 @@ struct SettingsPanel: View {
         if let p = m.prefs.profiles.first(where: { $0.id == id }) { edit(p, check: false, mapping: true) }
       }
     }
+    .modifier(AttachmentApprovalPrompt(model: m, inSettings: true))
     .alert(
       L("deleteThisProfileAndItsLocal"),
       isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -167,7 +195,9 @@ struct SettingsPanel: View {
   }
   private func edit(_ p: Profile, check: Bool, mapping: Bool = false) {
     do {
-      secret = try m.credentials(for: p)
+      let entry = try m.credentialsForEditing(p)
+      secret = entry.value
+      replacingMissing = entry.missing
       mappingOnOpen = mapping
       checkOnOpen = check
       editing = p
@@ -175,6 +205,69 @@ struct SettingsPanel: View {
   }
 
 }
+private struct RecoveredRemovalRow: View {
+  @EnvironmentObject var model: MailModel
+  let job: ProfileRemoval
+  @Binding var issue: String
+  @ViewState private var confirm = false
+  @ViewState private var proposedStore: Data?
+
+  var body: some View {
+    HStack {
+      Text(job.id.uuidString).font(.caption.monospaced()).textSelection(.enabled)
+      Spacer()
+      Button(L("finishProfileRemoval")) {
+        do {
+          proposedStore = try model.paths.currentAttachmentStoreID()
+          confirm = true
+        } catch { issue = error.localizedDescription }
+      }
+        .accessibilityIdentifier("finish-removal-" + job.id.uuidString)
+        .alert(L("finishProfileRemoval"), isPresented: $confirm) {
+          Button(L("cancel"), role: .cancel) {}
+          Button(L("delete"), role: .destructive) {
+            do { try model.confirmRecoveredRemoval(job, approving: proposedStore); issue = "" }
+            catch { issue = error.localizedDescription }
+          }
+        } message: {
+          if job.verifiedStoreID == nil {
+            Text(L("confirmLegacyRemoval", job.id.uuidString, model.paths.attachments.path))
+          } else {
+            Text(L("confirmRecoveredRemoval", job.id.uuidString))
+          }
+        }
+    }.buttonStyle(MailButtonStyle()).padding(8)
+  }
+}
+
+private struct RetainedProfileRow: View {
+  @EnvironmentObject var model: MailModel
+  let ref: RetainedCredential
+  @Binding var issue: String
+  @ViewState private var confirmRemoval = false
+
+  var body: some View {
+    HStack {
+      Text(ref.id.uuidString).font(.caption.monospaced()).textSelection(.enabled)
+      Spacer()
+      Button(L("restoreOffline")) {
+        Task {
+          do { try await model.restoreRetained(ref); issue = "" }
+          catch { issue = error.localizedDescription }
+        }
+      }.accessibilityIdentifier("restore-retained-" + ref.id.uuidString)
+      Button(L("removeSavedPassword")) { confirmRemoval = true }
+        .alert(L("removeSavedPassword"), isPresented: $confirmRemoval) {
+          Button(L("cancel"), role: .cancel) {}
+          Button(L("delete"), role: .destructive) {
+            do { try model.removeRetainedCredential(ref); issue = "" }
+            catch { issue = error.localizedDescription }
+          }
+        } message: { Text(L("confirmRetainedRemoval", ref.id.uuidString)) }
+    }.buttonStyle(MailButtonStyle()).padding(8)
+  }
+}
+
 struct GeneralPanel: View {
   @EnvironmentObject var m: MailModel
   @ViewState var interval = Preferences().checkInterval
@@ -364,6 +457,7 @@ struct GeneralPanel: View {
             guard m.busy.isEmpty && m.inFlight == 0 else {
               throw Failure(L("waitForMailOperationsToFinish"))
             }
+            try m.composer.finish()
             m.paths = try m.paths.relocated(to: dest, filesOnly: filesOnly)
             issue = L("dataCopiedTheNewLocationIs")
           } catch { issue = error.localizedDescription }
@@ -411,6 +505,7 @@ struct ProfileEditor: View {
   @EnvironmentObject var m: MailModel
   @ViewState var profile: Profile
   @ViewState var credentials: Credentials
+  var replacingMissing = false
   let checkOnOpen: Bool
   let mappingOnOpen: Bool
   let done: () -> Void, saved: () -> Void
@@ -420,6 +515,7 @@ struct ProfileEditor: View {
   @ViewState private var counts = ServerFolderCounts()
   @ViewState private var countWorker: SyncWorker?
   @ViewState private var countRevision = 0
+  @ViewState private var countsRequested = false
   @ViewState private var retention: [String: FolderCacheChoice] = [:]
   @ViewState private var mappingOpen = false
   @ViewState private var saving = false
@@ -465,7 +561,14 @@ struct ProfileEditor: View {
       profile.smtp = Endpoint(port: 465)
     }
     service.apply(to: &profile, credentials: &credentials)
+    credentials = credentials.editing(profile)
     invalidate()
+  }
+  private func server(_ key: WritableKeyPath<Profile, Endpoint>) -> Binding<Endpoint> {
+    Binding(get: { profile[keyPath: key] }, set: { endpoint in
+      profile[keyPath: key] = endpoint
+      credentials = credentials.editing(profile)
+    })
   }
   private func addressChanged(_ value: String) {
     guard value != profile.address else { return }
@@ -511,20 +614,24 @@ struct ProfileEditor: View {
             }
           }.id("mapping-top")
         }
+        if replacingMissing {
+          Label(L("missingAccountCredentials"), systemImage: "key")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
         field(L("emailAddress")) {
           TextField("name@example.com", text: Binding(get: { profile.address }, set: addressChanged))
             .accessibilityIdentifier("profile-address")
-        }
+        }.disabled(replacingMissing)
         ProfileMenuField(title: L("emailProvider"), choices: MailProvider.allCases.map(\.rawValue),
           selected: profile.provider == nil && isNew ? "" : provider.rawValue,
           label: { MailProvider(rawValue: $0)?.title ?? L("detectFromAddress") },
           symbol: { $0 == "custom" ? "slider.horizontal.3" : "envelope" }, providerIcons: true, separateLast: true) {
             if let picked = MailProvider(rawValue: $0) { select(picked, manual: true) }
-        }
+        }.disabled(replacingMissing)
         if provider == .custom {
           if !isNew || profile.provider != nil || pickedManually {
-            ServerFields(title: L("incomingMailIMAP"), ep: $profile.imap, secret: $credentials.imap)
-            ServerFields(title: L("outgoingMailSMTP"), ep: $profile.smtp, secret: $credentials.smtp)
+            ServerFields(title: L("incomingMailIMAP"), ep: server(\.imap), secret: $credentials.imap, fixedServer: replacingMissing)
+            ServerFields(title: L("outgoingMailSMTP"), ep: server(\.smtp), secret: $credentials.smtp, fixedServer: replacingMissing)
           }
         } else {
           if provider == .outlook || (provider == .gmail && provider.clientID != nil) {
@@ -609,7 +716,14 @@ struct ProfileEditor: View {
           .background((checking ? Color.secondary : checkedOK ? Color.green : Color.red).opacity(0.10),
                       in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 10).padding(.top, 6)
       }
-      if !issue.isEmpty { Text(issue).foregroundStyle(.red).padding(.horizontal, 10) }
+      if !issue.isEmpty {
+        Text(issue).foregroundStyle(.red).padding(.horizontal, 10)
+      } else if !isNew, !replacingMissing, credentials.grant == nil,
+                credentials.imap.password.isEmpty || credentials.smtp.password.isEmpty {
+        // invalidate() clears transient check results after every edit.
+        Text(L("newServerPassword")).foregroundStyle(.red).padding(.horizontal, 10)
+          .accessibilityIdentifier("server-password-required")
+      }
       HStack {
         Button(L("cancel"), action: done).accessibilityIdentifier("cancel-profile")
         Spacer()
@@ -632,8 +746,8 @@ struct ProfileEditor: View {
                   }
                 }
                 let disabled = Set(mapping.filter { $0.Selectable && !$0.Selected }.map(\.Remote))
-                try await m.storeProfile(profile, credentials: credentials, mapping: changes,
-                  retention: retention.filter { disabled.contains($0.key) })
+                try await m.storeProfile(profile, credentials: credentials.editing(profile), mapping: changes,
+                  retention: retention.filter { disabled.contains($0.key) }, replacingMissing: replacingMissing)
                 saved()
               } catch { issue = error.localizedDescription }
             }
@@ -652,12 +766,15 @@ struct ProfileEditor: View {
       .onChange(of: profile.imap) { invalidate() }
       .onChange(of: profile.smtp) { invalidate() }
       .task {
+        if replacingMissing { serversOpen = true }
         mappingOpen = mappingOnOpen
         if !isNew { await loadFolderList(refresh: false) }
         if checkOnOpen && valid { check() }
       }
   }
   private func refreshCounts() async {
+    guard profile.awaitingRecoveryResume != true || countsRequested else { return }
+    countsRequested = false
     let list = mapping.filter(\.Selectable)
     guard !list.isEmpty, !Task.isCancelled else { return }
     let worker = SyncWorker()
@@ -680,7 +797,7 @@ struct ProfileEditor: View {
       } else {
         request = Request(action: "serverFolderCounts")
         request.endpoint = profile.imap
-        request.secret = try credentials.secret(smtp: false, for: profile)
+        request.secret = try credentials.editing(profile).secret(smtp: false, for: profile)
       }
       request.folders = list
       try Task.checkCancellation()
@@ -706,7 +823,7 @@ struct ProfileEditor: View {
         let settings = try await m.call(m.request("folderSettings", profile), FolderSettings.self)
         list = settings.folders
         counts.values = settings.counts
-        if list.isEmpty && mappingOnOpen && !profile.configured {
+        if list.isEmpty && mappingOnOpen && !profile.configured && profile.awaitingRecoveryResume != true {
           list = try await m.discoverFolders(profile)
         }
       }
@@ -724,6 +841,7 @@ struct ProfileEditor: View {
         loadedMapping = list
         mapping = list
       }
+      countsRequested = refresh
       countRevision += 1
       issue = ""
     } catch { issue = error.localizedDescription }
@@ -740,12 +858,16 @@ struct ProfileEditor: View {
   }
   func check() {
     guard !checking else { return }
+    if replacingMissing && !profile.acceptsReplacement(login: credentials.imap.login) {
+      issue = L("addASeparateProfileToUse")
+      return
+    }
     invalidate()
     checking = true
     imapResult = L("checking")
     smtpResult = L("checking")
     let p = profile
-    let entered = credentials
+    let entered = credentials.editing(p)
     Task {
       var c = entered
       do {
@@ -790,6 +912,7 @@ struct ServerFields: View {
   let title: String
   @Binding var ep: Endpoint
   @Binding var secret: Secret
+  var fixedServer = false
   @ViewState var visible = false
   var body: some View {
     GroupBox(title) {
@@ -803,7 +926,7 @@ struct ServerFields: View {
                      symbol: { _ in "lock.shield" }, width: 160, choose: { ep.security = $0 }) {
             ChoiceCaption(text: ep.security).frame(width: 90)
           }
-        }
+        }.disabled(fixedServer)
         TextField(L("username"), text: $secret.login)
         HStack {
           if visible {

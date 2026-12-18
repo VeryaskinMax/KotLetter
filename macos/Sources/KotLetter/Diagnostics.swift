@@ -279,7 +279,7 @@ struct DiagnosticLog {
     do {
       try dest.prepare()
       previousInterrupted = FileManager.default.fileExists(atPath: dest.lastRun.path)
-      try Data(Locations.releaseID.utf8).write(to: dest.lastRun, options: .atomic)
+      try PrivateFiles.write(Data(Locations.releaseID.utf8), to: dest.lastRun)
       log = dest
       if let date = dest.resumeDate() {
         end = date
@@ -294,7 +294,7 @@ struct DiagnosticLog {
     guard end == nil, let log else { return }
     let until = Date().addingTimeInterval(48 * 3600)
     do {
-      try JSONEncoder().encode(until).write(to: log.deadline, options: .atomic)
+      try PrivateFiles.write(JSONEncoder().encode(until), to: log.deadline)
       end = until
       failures = 0
       arrivals = 0

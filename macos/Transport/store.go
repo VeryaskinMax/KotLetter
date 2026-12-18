@@ -24,23 +24,32 @@ func init() {
 
 type store struct {
 	*sql.DB
-	dir      string
-	draftDir string
-	gmail    bool
+	volume, files *os.Root
+	dir           string
+	draftDir      string
+	gmail         bool
 }
 
 var profileKey = regexp.MustCompile(`^[a-zA-Z0-9-]{1,64}$`)
 
 func openStore(r request) (*store, error) {
-	if !profileKey.MatchString(r.Profile) || !filepath.IsAbs(r.Root) || !filepath.IsAbs(r.Attachments) {
+	if r.Profile == "." || r.Profile == ".." || !profileKey.MatchString(r.Profile) || !filepath.IsAbs(r.Root) || !filepath.IsAbs(r.Attachments) {
 		return nil, notice("Некорректный путь к локальной почте.")
 	}
 	dir := filepath.Join(r.Attachments, r.Profile)
 	mail := filepath.Join(r.Root, "mail")
-	for _, d := range []string{dir, mail} {
-		if err := os.MkdirAll(d, 0700); err != nil {
-			return nil, err
+	// SQLite-only actions must work offline without even creating the attachment folder.
+	s := &store{dir: dir, draftDir: filepath.Join(r.Root, "settings", r.Profile)}
+	if err := s.openAttachments(r); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if s.DB == nil {
+			s.closeAttachments()
 		}
+	}()
+	if err := os.MkdirAll(mail, 0700); err != nil {
+		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: filepath.Join(mail, r.Profile+".sqlite")}
 	db, err := sql.Open("kotletter-sqlite3", u.String()+"?_journal_mode=WAL&_busy_timeout=10000&_foreign_keys=on&_txlock=immediate")
@@ -94,7 +103,8 @@ func openStore(r request) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db, dir, filepath.Join(r.Root, "settings", r.Profile), gmail}, nil
+	s.DB, s.gmail = db, gmail
+	return s, nil
 }
 func transaction(db *sql.DB, fn func(*sql.Tx) error) error {
 	tx, e := db.Begin()

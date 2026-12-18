@@ -120,8 +120,7 @@ extension Locations {
     let remaining = available ?? (try? backups.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
     guard remaining.map({ $0 >= bytes.count }) ?? true else { throw CocoaError(.fileWriteOutOfSpace) }
     let file = backups.appendingPathComponent(prefix + "-" + UUID().uuidString + ".json")
-    try bytes.write(to: file, options: .atomic)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    try PrivateFiles.write(bytes, to: file)
     guard try Data(contentsOf: file) == bytes else {
       throw StorageIssue(message: L("couldNotVerifyTheBackupCheck"))
     }
@@ -134,7 +133,7 @@ extension Locations {
     do {
       try prepare()
       let fm = FileManager.default
-      try fm.createDirectory(at: backups, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      try PrivateFiles.directory(backups)
       guard try backups.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
         throw StorageIssue(message: L("theBackupFolderMustNotBe"))
       }
@@ -154,15 +153,46 @@ extension Locations {
           throw StorageIssue(message: L("theSettingsOrBackupHaveChanged"))
         }
         var restored = try Self.decodePreferences(Data(contentsOf: backup))
+        // Never reuse historical keys, including after loss of the whole index.
+        // A healthy live settings file takes a different path on upgrade below.
+        let index = try credentialIndex()
+        // Only the live index can attest to deletion. A missing database or
+        // password is not evidence, and old snapshots cannot authorize cleanup.
+        restored.removedProfileIDs = index?.removedProfileIDs
+        restored.pendingRemovals = index?.pendingRemovals?.map {
+          var job = $0
+          job.requiresConfirmation = true
+          return job
+        }
+        restored.pendingCredentialRemovals = index.flatMap { $0.retired.isEmpty ? nil : $0.retired }
+        let excluded = (restored.removedProfileIDs ?? []).union((restored.pendingRemovals ?? []).map(\.id))
+        restored.profiles.removeAll { excluded.contains($0.id) }
+        var remaining = index?.active ?? [:]
+        for i in restored.profiles.indices {
+          let id = restored.profiles[i].id
+          let current = remaining.removeValue(forKey: id)
+          restored.profiles[i].key = current ?? UUID()
+          restored.profiles[i].needsSignIn = current == nil ? true : nil
+          if let digest = index?.mailboxDigests?[id] { restored.profiles[i].mailboxDigest = digest }
+        }
+        restored.retainedCredentials = remaining.isEmpty ? nil : remaining.map { id, key in
+          RetainedCredential(id: id, key: key, mailboxDigest: index?.mailboxDigests?[id])
+        }
+        // A snapshot may predate revoked consent. Pausing sync does not block image requests.
+        restored.downloadSenderLogos = false
+        if restored.imageLoading == .always { restored.imageLoading = .ask }
         try checkDatabases(restored.profiles)
         for i in restored.profiles.indices {
           // A historical snapshot must not replay old server-side actions.
           restored.profiles[i].pendingFolderRemoval = nil
           restored.profiles[i].syncPaused = true
+          restored.profiles[i].awaitingRecoveryResume = true
         }
         if let existing { try archive(existing, prefix: "damaged-preferences", available: availableBytes) }
         let unchanged = fm.fileExists(atPath: config.path) ? try Data(contentsOf: config) : nil
-        guard existing == unchanged else { throw StorageIssue(message: L("settingsHaveChangedCheckAgain")) }
+        guard existing == unchanged, try credentialIndex() == index else {
+          throw StorageIssue(message: L("settingsHaveChangedCheckAgain"))
+        }
         try save(restored)
         try release.write(to: marker, atomically: true, encoding: .utf8)
         return restored
@@ -171,6 +201,27 @@ extension Locations {
         throw StorageIssue(message: L("theSettingsFileIsMissingOr"), backup: latestBackup())
       }
       try checkDatabases(current.profiles, full: update)
+      // A valid live configuration is authoritative after an interrupted
+      // two-file write, and supplies the initial index on upgrade.
+      let index = try CredentialIndex(current)
+      if try credentialIndex(liveSettingsVerified: true) != index { try writeCredentialIndex(index) }
+      if update {
+        // Only managed regular files, never symlink targets or user-selected source attachments.
+        let store = managedAttachmentStore(bound: try boundAttachmentStoreID())
+        for p in current.profiles {
+          let drafts = settings.appendingPathComponent(p.id.uuidString)
+          try store?.protect(profile: p.id)
+          if fm.fileExists(atPath: drafts.path) {
+            try PrivateFiles.protect(drafts, directory: true)
+            for url in try fm.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)
+              where url.lastPathComponent.hasPrefix("draft-") && url.pathExtension == "json" {
+              try PrivateFiles.protect(url)
+            }
+          }
+          let db = mail.appendingPathComponent(p.id.uuidString + ".sqlite")
+          if fm.fileExists(atPath: db.path) { try PrivateFiles.protect(db) }
+        }
+      }
       if update {
         let safeRelease = release.filter { $0.isLetter || $0.isNumber || ".-".contains($0) }
         try archive(existing, prefix: "preferences-before-" + safeRelease, available: availableBytes)

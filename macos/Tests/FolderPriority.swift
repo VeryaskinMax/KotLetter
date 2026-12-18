@@ -194,13 +194,13 @@ import AppKit
     let store = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
     let a = profile("counter"), b = profile("pause"), c = profile("offline")
     var snapshots: [[String]] = []
-    let m = MailModel(paths: store, readCredentials: { key in
-      if key == a.key {
+    let m = MailModel(paths: store, readCredentials: { account in
+      if account.key == a.key {
         // Record exactly which changes were committed before each sync started.
         let saved = try store.read().profiles.first { $0.id == a.id }
         snapshots.append(saved?.localFolderIDs ?? [])
       }
-      return Credentials(imap: Secret(login: "anna", password: "fixture"))
+      return Credentials(imap: Secret(login: "anna", password: "fixture")).editing(account)
     })
     m.disableAutomaticPollingForTests()
     for p in [a, b, c] { try m.replace(p) }

@@ -130,7 +130,7 @@ func BenchmarkLocalMailbox(b *testing.B) {
 }
 
 func BenchmarkSentCopy(b *testing.B) {
-	dir := b.TempDir()
+	dir := testRoot(b, b.TempDir())
 	wire := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: test\r\n" +
 		"Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=data.bin\r\n\r\n" +
 		strings.Repeat("x", 4<<20))

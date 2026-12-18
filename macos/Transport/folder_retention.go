@@ -75,7 +75,10 @@ func stringRows(db *sql.DB, query string) ([]string, error) {
 }
 
 func (s *store) lockAttachmentFiles(mode int) (func(), error) {
-	f, err := os.OpenFile(filepath.Join(s.dir, ".attachment-lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if s.files == nil {
+		return nil, attachmentUnavailable
+	}
+	f, err := s.files.OpenFile(".attachment-lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +94,9 @@ func (s *store) cleanDiscardedFiles(r request) error {
 	var pending bool
 	if err := s.QueryRow("SELECT EXISTS(SELECT 1 FROM discarded_files)").Scan(&pending); err != nil || !pending {
 		return err
+	}
+	if !s.currentAttachments() {
+		return attachmentUnavailable
 	}
 	release, err := lock(r) // excludes sync, which can create MIME files before inserting the message
 	if err != nil {
@@ -110,7 +116,7 @@ func (s *store) cleanDiscardedFiles(r request) error {
 	if err != nil || len(files) == 0 {
 		return err
 	}
-	protected, err := draftAttachments(filepath.Join(r.Root, "settings"))
+	protected, err := draftAttachments(filepath.Join(r.Root, "settings"), r.Attachments)
 	if err != nil {
 		return err
 	}
@@ -126,8 +132,12 @@ func (s *store) cleanDiscardedFiles(r request) error {
 			if protected[path] {
 				continue
 			}
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			if err := s.files.Remove(key); err != nil && !os.IsNotExist(err) {
 				return err
+			}
+			// Even ENOENT is a successful cleanup only on the original, still mounted store.
+			if !s.currentAttachments() {
+				return attachmentUnavailable
 			}
 			if _, err := tx.Exec("DELETE FROM discarded_files WHERE key=?", key); err != nil {
 				return err
@@ -137,7 +147,7 @@ func (s *store) cleanDiscardedFiles(r request) error {
 	})
 }
 
-func draftAttachments(settings string) (map[string]bool, error) {
+func draftAttachments(settings, root string) (map[string]bool, error) {
 	protected := map[string]bool{}
 	profiles, err := os.ReadDir(settings)
 	if os.IsNotExist(err) {
@@ -166,12 +176,25 @@ func draftAttachments(settings string) (map[string]bool, error) {
 			if err != nil {
 				return nil, err
 			}
-			var draft struct{ Paths []string }
+			var draft struct {
+				Paths     []string
+				Filenames map[string]string
+			}
 			if err = json.Unmarshal(raw, &draft); err != nil {
 				return nil, err
 			}
 			for _, p := range draft.Paths {
-				protected[filepath.Clean(p)] = true
+				// Keep ordinary absolute paths protected as before. Named
+				// mail references follow the current store after relocation.
+				if _, named := draft.Filenames[p]; !named {
+					protected[filepath.Clean(p)] = true
+					continue
+				}
+				owner, key, err := draftAttachment(root, p, draft.Filenames)
+				if err != nil {
+					return nil, err
+				}
+				protected[filepath.Join(root, owner, key)] = true
 			}
 		}
 	}

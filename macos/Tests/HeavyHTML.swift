@@ -6,10 +6,11 @@ private struct HeavyPane: View {
   let html: String
   let files: [Attachment]
   let directory: URL
+  let locations: Locations
   @ViewState var height = 480.0
   var body: some View {
     HTMLMessage(html: html, attachments: files, directory: directory,
-                fontSize: 14, viewportHeight: 480, height: $height)
+                fontSize: 14, viewportHeight: 480, height: $height, locations: locations)
       .frame(height: 480)
   }
 }
@@ -28,9 +29,13 @@ private struct HeavyPane: View {
   static func main() async throws {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-    defer { try? FileManager.default.removeItem(at: directory) }
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let locations = Locations(root: base, attachments: base.appendingPathComponent("attachments"))
+    try locations.prepare()
+    try locations.rememberAttachmentStore(locations.currentAttachmentStoreID())
+    let directory = locations.attachments.appendingPathComponent(UUID().uuidString)
+    try PrivateFiles.directory(directory)
     let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 768, pixelsHigh: 512,
       bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -45,7 +50,7 @@ private struct HeavyPane: View {
       let html = "<div id='mail\(i)'>" + files.map {
         "<img src='kotletter-image://local/\($0.Key)?mail=\(i)'>" + block
       }.joined() + "</div>"
-      return HeavyPane(html: html, files: files, directory: directory)
+      return HeavyPane(html: html, files: files, directory: directory, locations: locations)
     }
     let window = NSWindow(contentRect: NSRect(x:0,y:0,width:800,height:480),
                           styleMask: [.titled], backing: .buffered, defer: false)

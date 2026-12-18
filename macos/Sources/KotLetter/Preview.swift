@@ -1,20 +1,39 @@
+import CoreServices
 import Quartz
 import SwiftUI
 import UniformTypeIdentifiers
+
+enum AttachmentExport {
+  static func save(_ source: URL, to destination: URL, in paths: Locations) throws {
+    let data = try paths.readAttachment(source)
+    try PrivateFiles.write(data, to: destination) { staged in
+      let properties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeEmailAttachment as String]
+      try (staged as NSURL).setResourceValue(properties, forKey: .quarantinePropertiesKey)
+      guard getxattr(staged.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) > 0 else {
+        throw Failure(L("couldNotSaveTheAttachment"))
+      }
+    }
+  }
+}
 
 struct FilePreview: Identifiable, Sendable {
   let id = UUID()
   let source: URL
   let name: String
+  let received: Bool
+  let paths: Locations
   var media: String?
   private var directory: URL {
     FileManager.default.temporaryDirectory.appendingPathComponent(
       "KotLetter-preview-" + id.uuidString)
   }
   // Quick Look gets a private copy with the original extension, including on forwards.
-  fileprivate func prepare() throws -> URL {
-    guard source.isFileURL, try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-    else { throw Failure(L("attachmentUnavailable")) }
+  func prepare() throws -> URL {
+    guard source.isFileURL else { throw Failure(L("attachmentUnavailable")) }
+    if !received {
+      guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+      else { throw Failure(L("attachmentUnavailable")) }
+    }
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     let filename = (name as NSString).lastPathComponent
@@ -25,13 +44,19 @@ struct FilePreview: Identifiable, Sendable {
     {
       target.appendPathExtension(ext)
     }
-    do { try FileManager.default.copyItem(at: source, to: target) } catch {
+    do {
+      if received {
+        try AttachmentExport.save(source, to: target, in: paths)
+      } else {
+        try FileManager.default.copyItem(at: source, to: target)
+      }
+    } catch {
       close()
       throw error
     }
     return target
   }
-  fileprivate func close() { try? FileManager.default.removeItem(at: directory) }
+  func close() { try? FileManager.default.removeItem(at: directory) }
 }
 
 // A Quick Look plug-in can consume Return before the SwiftUI default button.

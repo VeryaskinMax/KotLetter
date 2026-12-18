@@ -131,7 +131,8 @@ import Foundation
     prefs.profiles = [a, b]
     try model.save(prefs)
     let migrated = try paths.read()
-    precondition(migrated.imageLoading == .ask)
+    precondition(migrated.imageLoading == .ask && !migrated.allowLogoRequests)
+    prefs.downloadSenderLogos = true
     precondition(!migrated.allowsImages(from: address, in: a.id))
     precondition(migrated.allowsImages(from: address, in: a.id, requested: true))
     prefs.profiles[0].imageSenders = [address]
@@ -139,13 +140,14 @@ import Foundation
       prefs.imageLoading = mode
       try model.save(prefs)
       let saved = try paths.read()
-      precondition(saved.imageLoading == mode)
-      precondition(saved.allowsImages(from: address.uppercased(), in: a.id) == (mode != .never))
+      precondition(saved.imageLoading == mode && saved.allowLogoRequests == (mode != .never))
+      precondition(saved.profiles.first?.imageSenders == [address])
+      precondition(saved.allowsImages(from: address.uppercased(), in: a.id) == (mode == .always))
       precondition(saved.allowsImages(from: address, in: b.id) == (mode == .always))
       precondition(saved.allowsImages(from: "other@example.test", in: a.id) == (mode == .always))
       precondition(saved.allowsImages(from: address, in: a.id, requested: true) == (mode != .never))
     }
-    print("PASS image modes, persistence, legacy settings and per-profile exceptions")
+    print("PASS image modes, persistence, legacy settings and inactive per-profile exceptions and logo opt-in")
 
     let html = "<!-- <head> --><html><head></head><body><img src='https://cdn.example.test/p.png'></body></html>"
     precondition(HTMLMessage.hasRemoteImages(html))

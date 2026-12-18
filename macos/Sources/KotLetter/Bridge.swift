@@ -59,6 +59,25 @@ enum Bridge {
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
+    // Keep the verified descriptor alive until this worker has finished.
+    // Go checks this live device/inode pair after opening its own directory.
+    var request = request
+    let store: AttachmentStore?
+    switch request.action {
+    case "sync", "syncDrafts", "removeFolders", "restore", "send", "sendMailing", "resolvePendingSent", "cleanDiscardedFiles",
+         "editDraft", "createMailing":
+      let paths = Locations(root: URL(fileURLWithPath: request.root, isDirectory: true),
+                            attachments: URL(fileURLWithPath: request.attachments, isDirectory: true))
+      if request.action == "editDraft" || request.action == "createMailing" {
+        // Text-only drafts can still be edited without access to attachments.
+        store = try? paths.verifiedAttachments()
+      } else {
+        store = try paths.verifiedAttachments()
+      }
+    default: store = nil
+    }
+    defer { withExtendedLifetime(store) {} }
+    request.attachmentRoot = store?.identity
     var data = try JSONEncoder().encode(request)
     data.append(10)
     if let worker { try worker.launch(process) } else { try process.run() }

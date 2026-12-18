@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import Security
@@ -79,7 +80,7 @@ struct Endpoint: Codable, Equatable {
   var valid: Bool {
     !host.isEmpty
       && host.rangeOfCharacter(
-        from: CharacterSet(charactersIn: "/@?#\\").union(.whitespacesAndNewlines)) == nil
+        from: CharacterSet(charactersIn: "/@?#\\").union(.whitespacesAndNewlines).union(.controlCharacters)) == nil
       && (1...65535).contains(port)
   }
 }
@@ -92,6 +93,10 @@ struct Credentials: Codable, Equatable {
   var grant: MailGrant?
   var imap = Secret()
   var smtp = Secret()
+  // Stored only in the Keychain JSON. Never send this binding to the worker.
+  var servers: MailServers?
+  var recoveryAddress: String?
+  var recoveryProvider: MailProvider?
 }
 struct Rule: Codable, Identifiable {
   var id = UUID()
@@ -121,6 +126,8 @@ struct Profile: Codable, Identifiable {
   var pendingFolderRemoval: FolderRemoval?
   var mirrorFolderOperations: Bool?
   var syncPaused: Bool?
+  // A normal pause still permits background requests triggered by reading.
+  var awaitingRecoveryResume: Bool?
   var imageSenders: [String]?
   var signature: MailSignature?
   var folderNames: [String: String]?
@@ -129,6 +136,8 @@ struct Profile: Codable, Identifiable {
   var name = ""
   var address = ""
   var key = UUID()
+  var mailboxDigest: Data?
+  var needsSignIn: Bool?
   var imap = Endpoint(port: 993)
   var smtp = Endpoint(port: 465)
   var configured = false
@@ -136,6 +145,21 @@ struct Profile: Codable, Identifiable {
   var blocked: [String] = []
 }
 extension Profile {
+  // Bind a custom IMAP login to one local store. An address can be an alias.
+  func digest(for login: String) -> Data {
+    Data(SHA256.hash(data: Data((id.uuidString + "\0" + imap.host.lowercased() + "\0" + login).utf8)))
+  }
+
+  func acceptsReplacement(login: String) -> Bool {
+    guard !login.isEmpty else { return false }
+    if let mailboxDigest { return digest(for: login) == mailboxDigest }
+    // Older built-in providers derive the login from the fixed address.
+    guard let provider, provider != .custom else { return false }
+    var copy = self, expected = Credentials()
+    provider.apply(to: &copy, credentials: &expected)
+    return copy.imap == imap && expected.imap.login == login
+  }
+
   var displayName: String {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     return title.isEmpty ? address : title
@@ -170,7 +194,53 @@ enum ImageLoading: String, Codable, CaseIterable {
     }
   }
 }
+struct ProfileRemoval: Codable, Equatable {
+  let id, key: UUID
+  // A job recovered from the live index requires a separate confirmation.
+  var requiresConfirmation: Bool?
+  // Old jobs can carry an automatically learned ID. A folder confirmation
+  // must never authorize other, still unconfirmed removals.
+  var attachmentStoreID: Data?
+  var storeVerified: Bool?
+  var verifiedStoreID: Data? { storeVerified == true ? attachmentStoreID : nil }
+  var needsApproval: Bool { requiresConfirmation == true || verifiedStoreID == nil }
+}
+
+struct RetainedCredential: Codable, Identifiable {
+  let id, key: UUID
+  let mailboxDigest: Data?
+}
+
 struct Preferences: Codable {
+  // Active Keychain references for profiles newer than the recovered settings.
+  var retainedCredentials: [RetainedCredential]?
+  var pendingRemovals: [ProfileRemoval]?
+  // A backup can still refer to an intentionally removed database.
+  var removedProfileIDs: Set<UUID>?
+  // A password change must never schedule deletion of the profile's local mail.
+  var pendingCredentialRemovals: Set<UUID>?
+  var hasPendingCleanup: Bool {
+    pendingRemovals?.isEmpty == false || pendingCredentialRemovals?.isEmpty == false
+  }
+  var hasRetryableCleanup: Bool {
+    pendingCredentialRemovals?.isEmpty == false || pendingRemovals?.contains { !$0.needsApproval } == true
+  }
+  mutating func retireCredential(_ key: UUID) {
+    pendingCredentialRemovals = (pendingCredentialRemovals ?? []).union([key])
+  }
+  mutating func forgetRetiredCredential(_ key: UUID) {
+    pendingCredentialRemovals?.remove(key)
+    if pendingCredentialRemovals?.isEmpty == true { pendingCredentialRemovals = nil }
+  }
+  var cleanupConflictsWithProfiles: Bool {
+    profiles.contains { profile in
+      pendingCredentialRemovals?.contains(profile.key) == true ||
+      pendingRemovals?.contains { $0.id == profile.id || $0.key == profile.key } == true
+    } || retainedCredentials?.contains { ref in
+      pendingCredentialRemovals?.contains(ref.key) == true ||
+      pendingRemovals?.contains { $0.id == ref.id || $0.key == ref.key } == true
+    } == true
+  }
   // Read the legacy shared flag once for profiles that predate individual settings.
   var mirrorFolderOperations: Bool?
   var listWidthFraction: Double?
@@ -180,6 +250,8 @@ struct Preferences: Codable {
   private var minutes: Int?  // Earlier versions stored whole minutes.
   private var checkIntervalSeconds: MailCheckInterval?
   private var inboxNotifications: Bool?
+  var downloadSenderLogos: Bool?
+  var allowLogoRequests: Bool { downloadSenderLogos == true && imageLoading != .never }
   private var externalImageMode: ImageLoading?
   var imageLoading: ImageLoading {
     get { externalImageMode ?? .ask }
@@ -275,6 +347,7 @@ struct Letter: Decodable, Identifiable, Equatable {
   let Date: Int64, Count: Int
   var Seen: Bool
   var HTML: String?
+  let NeedsDownload: Bool?
   let Warning: String?
   let Version: Int?
   let ExternalImages: Bool?
@@ -370,6 +443,24 @@ struct Draft: Codable, Equatable {
   var paths: [String] = []
 }
 extension Draft {
+  // Mail attachments belong to the source profile even when another profile
+  // sends the draft. Local files selected by the user keep absolute paths.
+  static func attachmentReference(profile: UUID, key: String) -> String {
+    profile.uuidString + "/" + key
+  }
+
+  func attachmentURL(_ reference: String, in locations: Locations) -> URL? {
+    guard filenames?[reference] != nil else {
+      return reference.hasPrefix("/") ? URL(fileURLWithPath: reference) : nil
+    }
+    // Legacy drafts recorded the entire path. Never open that old location.
+    let parts = reference.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2 || (reference.hasPrefix("/") && parts.count >= 3),
+          let profile = UUID(uuidString: String(parts[parts.count - 2])),
+          let key = parts.last, AttachmentStore.validKey(String(key)) else { return nil }
+    return locations.attachments.appendingPathComponent(profile.uuidString).appendingPathComponent(String(key))
+  }
+
   mutating func appendSignature(_ signature: MailSignature?) {
     guard let signature, signature.hasContent else { return }
     // Always leave an editable line between the quoted passage and the signature.
@@ -425,6 +516,7 @@ struct TrashItem: Codable {
   let Valid, UID: UInt32
 }
 struct Request: Encodable {
+  var attachmentRoot: AttachmentStore.Identity?
   var draftOwner: String?
   var draftTimes: [Int64]?
   var recipients: [MailingRecipient]?
@@ -481,8 +573,12 @@ struct Request: Encodable {
   var draftDigest: String?
 }
 enum Vault {
+  struct MissingItem: LocalizedError {
+    var errorDescription: String? { L("missingAccountCredentials") }
+  }
   static func load(_ id: UUID) throws -> Credentials {
     let (status, data) = try VaultStore.perform(.load, id, nil)
+    if status == errSecItemNotFound { throw MissingItem() }
     guard status == errSecSuccess, let data,
       let value = try? JSONDecoder().decode(Credentials.self, from: data)
     else { throw Failure(L("couldNotReadAccountCredentialsFrom")) }
@@ -505,10 +601,295 @@ enum Vault {
     }
   }
 }
+// Publish only an owner-readable file, after writing and any required metadata.
+// rename keeps the previous file untouched on errors, including quarantine failure.
+enum PrivateFiles {
+  static func directory(_ url: URL) throws {
+    let fm = FileManager.default
+    if !fm.fileExists(atPath: url.path) {
+      try fm.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+    try protect(url, directory: true)
+  }
+
+  static func protect(_ url: URL, directory: Bool = false) throws {
+    var info = stat()
+    let mode: mode_t = directory ? 0o700 : 0o600
+    let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | (directory ? O_DIRECTORY : 0))
+    guard fd >= 0 else { throw Failure(L("cannotAccessTheSelectedFolder")) }
+    defer { close(fd) }
+    guard fstat(fd, &info) == 0, info.st_uid == geteuid(),
+          info.st_mode & S_IFMT == (directory ? S_IFDIR : S_IFREG),
+          directory || info.st_nlink == 1,
+          info.st_mode & 0o7777 == mode || fchmod(fd, mode) == 0
+    else { throw Failure(L("cannotAccessTheSelectedFolder")) }
+  }
+
+  static func write(_ data: Data, to url: URL, prepare: (URL) throws -> Void = { _ in }) throws {
+    let staging = url.deletingLastPathComponent().appendingPathComponent(".kotletter-" + UUID().uuidString)
+    let fd = open(staging.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    defer { try? file.close(); unlink(staging.path) }
+    try file.write(contentsOf: data)
+    try file.synchronize()
+    try prepare(staging)
+    guard rename(staging.path, url.path) == 0 else {
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+  }
+}
+
+// Keep full profile removals separate from password rotation. An absent
+// credential alone says nothing about whether a local database was deleted.
+struct CredentialIndex: Codable, Equatable {
+  let active: [UUID: UUID]
+  let retired: Set<UUID>
+  let mailboxDigests: [UUID: Data]?
+  let pendingRemovals: [ProfileRemoval]?
+  let removedProfileIDs: Set<UUID>?
+
+  init(_ prefs: Preferences) throws {
+    var keys: [UUID: UUID] = [:]
+    var digests: [UUID: Data] = [:]
+    let profiles = prefs.profiles.map { RetainedCredential(id: $0.id, key: $0.key, mailboxDigest: $0.mailboxDigest) }
+    for profile in profiles + (prefs.retainedCredentials ?? []) {
+      // Include offline profiles in the conflict check before dropping their keys.
+      guard prefs.removedProfileIDs?.contains(profile.id) != true,
+            keys.updateValue(profile.key, forKey: profile.id) == nil else {
+        throw Failure(L("duplicateProfileIDsInTheSettings"))
+      }
+      digests[profile.id] = profile.mailboxDigest
+    }
+    pendingRemovals = prefs.pendingRemovals
+    removedProfileIDs = prefs.removedProfileIDs
+    retired = prefs.pendingCredentialRemovals ?? []
+    // An offline placeholder has no Keychain item. Keep it out of future
+    // recoveries, even if settings are lost again before sign-in.
+    for profile in prefs.profiles where profile.needsSignIn == true {
+      keys[profile.id] = nil
+      digests[profile.id] = nil
+    }
+    active = keys
+    mailboxDigests = digests.isEmpty ? nil : digests
+    try validate()
+  }
+
+  func validate() throws {
+    var ids = removedProfileIDs ?? []
+    var keys = retired
+    guard ids.isDisjoint(with: active.keys), Set(active.values).count == active.count,
+          retired.isDisjoint(with: active.values),
+          mailboxDigests?.allSatisfy({ active[$0.key] != nil && $0.value.count == SHA256.Digest.byteCount }) != false
+    else { throw Failure(L("duplicateProfileIDsInTheSettings")) }
+    for job in pendingRemovals ?? [] {
+      guard job.attachmentStoreID.map({ $0.count == SHA256.Digest.byteCount }) != false,
+            active[job.id] == nil, !active.values.contains(job.key),
+            ids.insert(job.id).inserted, keys.insert(job.key).inserted
+      else { throw Failure(L("duplicateProfileIDsInTheSettings")) }
+    }
+  }
+}
+
+struct AttachmentStoreUnavailable: LocalizedError {
+  var errorDescription: String? { L("connectOriginalAttachmentStore") }
+}
+
+// A mount path can be reused and the device number can change on remount.
+// Bind file operations to the volume UUID and directory. Keep the verified
+// directory open while using it, including across worker requests.
+final class AttachmentStore {
+  struct Identity: Encodable {
+    let device: Int64
+    let inode: UInt64
+  }
+
+  let identity: Identity
+  let id: Data
+  private let fd: Int32
+  private let device: dev_t
+
+  init(_ location: URL) throws {
+    let url = URL(fileURLWithPath: location.path, isDirectory: true)
+    let handle = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    guard handle >= 0 else { throw AttachmentStoreUnavailable() }
+    var info = stat(), current = stat()
+    guard fstat(handle, &info) == 0, info.st_uid == geteuid(),
+          let volume = try? url.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString,
+          !volume.isEmpty, lstat(url.path, &current) == 0,
+          current.st_dev == info.st_dev, current.st_ino == info.st_ino else {
+      close(handle)
+      throw AttachmentStoreUnavailable()
+    }
+    fd = handle
+    device = info.st_dev
+    self.identity = Identity(device: Int64(info.st_dev), inode: UInt64(info.st_ino))
+    let birth = info.st_birthtimespec
+    let identity = "\(volume.lowercased())/\(info.st_ino)/\(birth.tv_sec)/\(birth.tv_nsec)"
+    id = Data(SHA256.hash(data: Data(identity.utf8)))
+  }
+
+  deinit { close(fd) }
+
+  func protect(profile: UUID? = nil) throws {
+    let dir: Int32
+    if let profile {
+      dir = openat(fd, profile.uuidString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+      if dir == -1 && errno == ENOENT { return }
+    } else { dir = fd }
+    defer { if dir >= 0 && dir != fd { close(dir) } }
+    var info = stat()
+    guard dir >= 0, fstat(dir, &info) == 0, info.st_dev == device, info.st_uid == geteuid(),
+          info.st_mode & 0o7777 == 0o700 || fchmod(dir, 0o700) == 0
+    else { throw Failure(L("cannotAccessTheSelectedFolder")) }
+  }
+
+  static func validKey(_ key: String) -> Bool {
+    key.utf8.count == 64 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+  }
+
+  // Open each component relative to the checked directory. A replacement
+  // at the same pathname cannot redirect a preview, export or inline image.
+  func read(profile: UUID, key: String) throws -> Data {
+    guard Self.validKey(key) else { throw Failure(L("attachmentUnavailable")) }
+    let dir = openat(fd, profile.uuidString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    guard dir >= 0 else { throw Failure(L("attachmentUnavailable")) }
+    defer { close(dir) }
+    var info = stat()
+    guard fstat(dir, &info) == 0, info.st_dev == device else { throw AttachmentStoreUnavailable() }
+    let file = openat(dir, key, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+    guard file >= 0 else { throw Failure(L("attachmentUnavailable")) }
+    let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
+    defer { try? handle.close() }
+    guard fstat(file, &info) == 0, info.st_dev == device, info.st_mode & S_IFMT == S_IFREG
+    else { throw Failure(L("attachmentUnavailable")) }
+    return try handle.readToEnd() ?? Data()
+  }
+
+  func remove(_ profile: UUID, expected: Data) throws {
+    guard id == expected else { throw AttachmentStoreUnavailable() }
+    let name = profile.uuidString
+    var child = stat()
+    if fstatat(fd, name, &child, AT_SYMLINK_NOFOLLOW) == 0 {
+      guard child.st_mode & S_IFMT == S_IFDIR, child.st_dev == device,
+            removefileat(fd, name, nil, removefile_flags_t(REMOVEFILE_RECURSIVE)) == 0
+      else { throw Failure(L("cleanupIncomplete")) }
+    } else if errno != ENOENT { throw Failure(L("cleanupIncomplete")) }
+    // ENOENT only means success inside a verified, still accessible store.
+    guard fstatat(fd, name, &child, AT_SYMLINK_NOFOLLOW) == -1, errno == ENOENT else {
+      throw Failure(L("cleanupIncomplete"))
+    }
+  }
+}
+
+struct AttachmentApproval: Identifiable {
+  let id: Data
+  let path: String
+}
+
 struct Locations {
   let root, attachments: URL
   var settings: URL { root.appendingPathComponent("settings") }
   var config: URL { settings.appendingPathComponent("preferences.json") }
+  var credentialIndexURL: URL { settings.appendingPathComponent("credential-index.json") }
+  private var attachmentBinding: URL { settings.appendingPathComponent("attachment-store.id") }
+
+  func currentAttachmentStoreID() throws -> Data { try AttachmentStore(attachments).id }
+
+  // Only a local child of the mail tree may be enrolled implicitly. An
+  // existing separate store cannot be identified by its old path alone.
+  var localAttachments: Bool {
+    attachments.deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path
+  }
+
+  func managedAttachmentStore(bound: Data?) -> AttachmentStore? {
+    guard bound != nil || localAttachments, let store = try? AttachmentStore(attachments) else { return nil }
+    if let bound { return store.id == bound ? store : nil }
+    var base = stat()
+    guard lstat(root.path, &base) == 0, Int64(base.st_dev) == store.identity.device else { return nil }
+    return store
+  }
+
+  func verifiedAttachments() throws -> AttachmentStore {
+    guard let expected = try boundAttachmentStoreID() else { throw AttachmentStoreUnavailable() }
+    let store = try AttachmentStore(attachments)
+    guard store.id == expected else { throw AttachmentStoreUnavailable() }
+    return store
+  }
+
+  func readAttachment(_ source: URL) throws -> Data {
+    let parent = source.deletingLastPathComponent()
+    guard parent.deletingLastPathComponent().standardizedFileURL.path == attachments.standardizedFileURL.path,
+          let profile = UUID(uuidString: parent.lastPathComponent)
+    else { throw AttachmentStoreUnavailable() }
+    return try verifiedAttachments().read(profile: profile, key: source.lastPathComponent)
+  }
+
+  // Builds 39 and 40 stored just a digest, including for automatically
+  // adopted drives. Record the approval and its digest in one atomic write.
+  private static let bindingHeader = Data("KLA1".utf8)
+
+  private func writeAttachmentBinding(_ id: Data) throws {
+    try PrivateFiles.write(Self.bindingHeader + id, to: attachmentBinding)
+  }
+
+  func boundAttachmentStoreID() throws -> Data? {
+    var info = stat()
+    if lstat(attachmentBinding.path, &info) != 0 {
+      if errno == ENOENT { return nil }
+      throw AttachmentStoreUnavailable()
+    }
+    try PrivateFiles.protect(attachmentBinding)
+    let data = try Data(contentsOf: attachmentBinding)
+    if data.count == SHA256.Digest.byteCount {
+      // Only the local mail tree is eligible for implicit enrollment.
+      return localAttachments ? data : nil
+    }
+    guard data.count == Self.bindingHeader.count + SHA256.Digest.byteCount,
+          data.starts(with: Self.bindingHeader) else { throw AttachmentStoreUnavailable() }
+    return Data(data.dropFirst(Self.bindingHeader.count))
+  }
+
+  func rememberAttachmentStore(_ id: Data) throws {
+    if let bound = try boundAttachmentStoreID() {
+      guard bound == id else { throw AttachmentStoreUnavailable() }
+    } else {
+      let store = try AttachmentStore(attachments)
+      guard store.id == id else { throw AttachmentStoreUnavailable() }
+      try store.protect()
+      try writeAttachmentBinding(id)
+    }
+  }
+
+  func removeAttachments(_ profile: UUID, expected: Data) throws {
+    let store = try AttachmentStore(attachments)
+    try store.remove(profile, expected: expected)
+    guard try currentAttachmentStoreID() == expected else { throw AttachmentStoreUnavailable() }
+  }
+
+  func credentialIndex(liveSettingsVerified: Bool = false) throws -> CredentialIndex? {
+    var info = stat()
+    if lstat(credentialIndexURL.path, &info) != 0 {
+      if errno == ENOENT { return nil }
+      throw Failure(L("cannotAccessTheSelectedFolder"))
+    }
+    try PrivateFiles.protect(credentialIndexURL)
+    let data = try Data(contentsOf: credentialIndexURL)
+    do {
+      let index = try JSONDecoder().decode(CredentialIndex.self, from: data)
+      try index.validate()
+      return index
+    } catch {
+      // Only a healthy live file can repair invalid references. Never rebuild
+      // the index from a historical copy when both files are damaged.
+      if liveSettingsVerified { return nil }
+      throw error
+    }
+  }
+
+  func writeCredentialIndex(_ index: CredentialIndex) throws {
+    try PrivateFiles.write(JSONEncoder().encode(index), to: credentialIndexURL)
+  }
   static var current: Self {
     let saved = UserDefaults.standard.dictionary(forKey: "StorageLocations") as? [String: String]
     let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
@@ -520,13 +901,23 @@ struct Locations {
         ?? root.appendingPathComponent("attachments"))
   }
   func prepare() throws {
-    for dir in [settings, root.appendingPathComponent("mail"), attachments] {
-      try FileManager.default.createDirectory(
-        at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    for dir in [settings, root.appendingPathComponent("mail")] {
+      try PrivateFiles.directory(dir)
       guard FileManager.default.isWritableFile(atPath: dir.path) else {
         throw Failure(L("cannotAccessTheSelectedFolder"))
       }
     }
+    // Never create a replacement for a temporarily disconnected store.
+    let fm = FileManager.default
+    let bound = try boundAttachmentStoreID()
+    let firstLaunch = !fm.fileExists(atPath: config.path) && !fm.fileExists(atPath: credentialIndexURL.path)
+    if bound == nil && firstLaunch && localAttachments && !fm.fileExists(atPath: attachments.path) {
+      try PrivateFiles.directory(attachments)
+    } else if let store = managedAttachmentStore(bound: bound) {
+      try store.protect()
+      guard fm.isWritableFile(atPath: attachments.path) else { throw Failure(L("cannotAccessTheSelectedFolder")) }
+    }
+    if FileManager.default.fileExists(atPath: config.path) { try PrivateFiles.protect(config) }
   }
   func read() throws -> Preferences {
     try prepare()
@@ -535,9 +926,8 @@ struct Locations {
   }
   static func decodePreferences(_ data: Data) throws -> Preferences {
     var prefs = try JSONDecoder().decode(Preferences.self, from: data)
-    guard Set(prefs.profiles.map(\.id)).count == prefs.profiles.count else {
-      throw Failure(L("duplicateProfileIDsInTheSettings"))
-    }
+    _ = try CredentialIndex(prefs)
+    guard !prefs.cleanupConflictsWithProfiles else { throw Failure(L("duplicateProfileIDsInTheSettings")) }
     if let legacy = prefs.mirrorFolderOperations {
       for index in prefs.profiles.indices where prefs.profiles[index].mirrorFolderOperations == nil {
         prefs.profiles[index].mirrorFolderOperations = legacy
@@ -546,8 +936,27 @@ struct Locations {
     }
     return prefs
   }
-  func save(_ value: Preferences) throws {
-    do { try JSONEncoder().encode(value).write(to: config, options: .atomic) }
+  func save(_ value: Preferences, previous: Preferences? = nil) throws {
+    guard !value.cleanupConflictsWithProfiles else { throw Failure(L("profileSettingsHaveChangedReopenThem")) }
+    do {
+      let next = try CredentialIndex(value)
+      let prior = try previous.map(CredentialIndex.init) ?? credentialIndex()
+      var indexed = false
+      do {
+        try PrivateFiles.write(JSONEncoder().encode(value), to: config) { _ in
+          // The settings file is already staged and synced. Commit its index
+          // before an insert or removal is allowed to reach the Keychain.
+          if prior != next {
+            try writeCredentialIndex(next)
+            indexed = true
+          }
+        }
+      } catch {
+        if indexed, let prior { try writeCredentialIndex(prior) }
+        throw error
+      }
+    }
+    catch let error as POSIXError where error.code == .ENOSPC { throw Failure(L("thereIsNotEnoughDiskSpace")) }
     catch let error as CocoaError where error.code == .fileWriteOutOfSpace {
       throw Failure(L("thereIsNotEnoughDiskSpace"))
     }
@@ -555,6 +964,8 @@ struct Locations {
   // A copy must finish before the single pointer to the active tree changes.
   func relocated(to parent: URL, filesOnly: Bool, defaults: UserDefaults = .standard) throws -> Self
   {
+    guard !(try read()).hasPendingCleanup else { throw Failure(L("cleanupIncomplete")) }
+    let original = try verifiedAttachments().id
     let fm = FileManager.default
     let dest = parent.resolvingSymlinksInPath().appendingPathComponent(
       filesOnly ? "KotLetter Attachments" : "KotLetter")
@@ -587,6 +998,10 @@ struct Locations {
       }
       try next.prepare()
       _ = try next.read()
+      // The copy is complete and no profile removal is pending. Only this
+      // explicit change of location may replace an existing binding.
+      guard try currentAttachmentStoreID() == original else { throw AttachmentStoreUnavailable() }
+      try next.writeAttachmentBinding(next.currentAttachmentStoreID())
     } catch {
       try? fm.removeItem(at: dest)
       throw error

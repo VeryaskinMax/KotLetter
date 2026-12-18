@@ -11,9 +11,9 @@ import Foundation
     defer { try? FileManager.default.removeItem(at: root) }
     let paths = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
     func model() -> MailModel {
-      MailModel(paths: paths, readCredentials: { _ in
+      MailModel(paths: paths, readCredentials: { account in
         let secret = Secret(login: "anna", password: "fixture")
-        return Credentials(imap: secret, smtp: secret)
+        return Credentials(imap: secret, smtp: secret).editing(account)
       })
     }
     var p = Profile()

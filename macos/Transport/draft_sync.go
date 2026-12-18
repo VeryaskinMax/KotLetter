@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -371,13 +370,7 @@ func (s *store) syncOneDraft(c draftMailbox, d draftLink, body draft, hash strin
 		return draftChanged
 	}
 	mid := fmt.Sprintf("<%x@draft.kotletter.invalid>", randomDraftID())
-	wire, _, e := buildMessage(body, func(path string) (io.ReadCloser, error) {
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, draftChanged
-		}
-		return os.Open(path)
-	}, mid)
+	wire, _, e := buildMessage(body, s.draftOpener(body), mid)
 	if e != nil {
 		return e
 	}

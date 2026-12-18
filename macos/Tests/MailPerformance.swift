@@ -23,7 +23,7 @@ import AppKit
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
-    let m = MailModel(paths: store, readCredentials: { _ in Credentials() })
+    let m = MailModel(paths: store, readCredentials: { account in Credentials().editing(account) })
     let p = Profile()
     var other = Profile()
     other.address = "max@example.test"
@@ -190,7 +190,7 @@ import AppKit
     m.forward(other, ids: order)
     try await waitUntil { m.composing || m.alert != nil }
     precondition(m.alert == nil && m.draft.subject == "Fwd: Переписка")
-    let parts = m.draft.body.components(separatedBy: "Пересланное письмо\n").dropFirst()
+    let parts = m.draft.body.components(separatedBy: L("forwardedMessageFrom")).dropFirst()
     precondition(parts.count == 120 && parts.first!.contains("Ответ 120.") && parts.last!.contains("Ответ 1."))
     precondition(m.draft.paths.count == 1 && m.draft.filenames?[m.draft.paths[0]] == "Файл.pdf")
     let saved = try JSONDecoder().decode(Draft.self, from: Data(contentsOf: m.draftURL(other, m.draftKey)))

@@ -55,8 +55,8 @@ import AppKit
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
-    let m = MailModel(paths: store, readCredentials: { _ in
-      Credentials(imap: Secret(login:"anna", password:"fixture"))
+    let m = MailModel(paths: store, readCredentials: { account in
+      Credentials(imap: Secret(login:"anna", password:"fixture")).editing(account)
     })
     defer { m.suspendNotifications() }
     func account(_ name: String) throws -> Profile {
@@ -141,7 +141,7 @@ import AppKit
     var edited = instant
     edited.name = "Основная почта"
     m.sync(instant)
-    try await m.storeProfile(edited, credentials: Credentials(imap: Secret(login: "anna", password: "fixture")), mapping: nil)
+    try await m.storeProfile(edited, credentials: Credentials(imap: Secret(login: "anna", password: "fixture")).editing(edited), mapping: nil)
     precondition(m.profile?.displayName == edited.name && m.inboxNotifications.listening.contains(instant.id))
     m.sync(instant)
     let remote = try await m.discoverFolders(instant)

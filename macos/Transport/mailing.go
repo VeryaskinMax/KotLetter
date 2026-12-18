@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/mail"
 	"net/textproto"
-	"os"
 	"strings"
 	"time"
 
@@ -183,11 +182,10 @@ func (s *store) createMailing(r request) error {
 		}
 		// Pin a single shared copy for the entire job, including future retries.
 		for _, path := range d.Paths {
-			info, err := os.Stat(path)
-			if err != nil || !info.Mode().IsRegular() {
-				return notice("Проверьте доступ к вложениям рассылки.")
-			}
-			data, err := os.ReadFile(path)
+			file, err := s.draftOpener(d)(path)
+			if err != nil { return notice("Проверьте доступ к вложениям рассылки.") }
+			data, err := io.ReadAll(file)
+			file.Close()
 			if err != nil {
 				return notice("Не удалось сохранить вложение рассылки.")
 			}

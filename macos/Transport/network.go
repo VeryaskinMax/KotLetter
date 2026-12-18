@@ -585,6 +585,15 @@ func (c *mailbox) fetch(id uint32) (io.Reader, int64, error) {
 	return m.body, m.stamp, err
 }
 func (c *mailbox) fetchBodies(ids []uint32) (map[uint32]fetchedMessage, error) {
+	// The single extra byte distinguishes exactly-at-limit mail from a partial body.
+	limit := automaticBytes
+	if len(ids) > 1 {
+		limit = importBatchBytes
+	}
+	return c.fetchWindow(ids, 0, limit+1)
+}
+
+func (c *mailbox) fetchWindow(ids []uint32, offset, size int) (map[uint32]fetchedMessage, error) {
 	if c.State() != imap.SelectedState {
 		return nil, client.ErrNoMailboxSelected
 	}
@@ -600,7 +609,7 @@ func (c *mailbox) fetchBodies(ids []uint32) (map[uint32]fetchedMessage, error) {
 	}
 	set := new(imap.SeqSet)
 	set.AddNum(ids...)
-	section := &imap.BodySectionName{Peek: true}
+	section := &imap.BodySectionName{Peek: true, Partial: []int{offset, size}}
 	ch := make(chan *imap.Message, 4)
 	done := make(chan error, 1)
 	// UidFetch discards the tagged status. Only a completed NO on a live
@@ -616,9 +625,18 @@ func (c *mailbox) fetchBodies(ids []uint32) (map[uint32]fetchedMessage, error) {
 	}()
 	bodies := make(map[uint32]fetchedMessage, len(ids))
 	for m := range ch {
-		if body := m.GetBody(section); body != nil && m.Uid != 0 && set.Contains(m.Uid) {
-			bodies[m.Uid] = fetchedMessage{body, m.InternalDate.Unix()}
+		body := m.GetBody(section)
+		// Some IMAP servers respond with BODY[] for a complete first range.
+		if body == nil && offset == 0 {
+			body = m.GetBody(&imap.BodySectionName{Peek: true})
 		}
+		if body == nil || m.Uid == 0 || !set.Contains(m.Uid) {
+			continue
+		}
+		if len(ids) > 1 && body.Len() >= size {
+			continue
+		} // retry as a single message
+		bodies[m.Uid] = fetchedMessage{body, m.InternalDate.Unix()}
 	}
 	err := <-done
 	if err != nil {

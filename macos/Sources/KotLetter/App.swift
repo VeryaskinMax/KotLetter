@@ -626,7 +626,7 @@ private struct RelatedMessages: View {
               Task { await m.revealRelated(row) }
             } label: {
               HStack {
-                SenderAvatar(name: row.Sender, address: row.Address)
+                SenderAvatar(name: row.Sender, address: row.Address, allowDownload: m.prefs.allowLogoRequests)
                 VStack(alignment: .leading) {
                   Text(row.Sender).bold()
                   Text(row.displaySubject)
@@ -757,7 +757,7 @@ struct Reader: View {
                     } label: {
                       HStack(spacing: 8) {
                         SenderAvatar(
-                          name: msg.Sender.isEmpty ? msg.Address : msg.Sender, address: msg.Address)
+                          name: msg.Sender.isEmpty ? msg.Address : msg.Sender, address: msg.Address, allowDownload: m.prefs.allowLogoRequests)
                         VStack(alignment: .leading, spacing: 3) {
                           HStack(spacing: 6) {
                             Text(msg.Sender.isEmpty ? msg.Address : msg.Sender).bold().lineLimit(1)
@@ -790,7 +790,7 @@ struct Reader: View {
                       if msg.BodyDeferred == true {
                         DeferredMessage(message: msg)
                       } else {
-                        cardContent(msg, height: geometry.size.height).task(id: msg.id) {
+                        cardContent(msg, height: geometry.size.height).task(id: m.profile?.awaitingRecoveryResume == true ? nil : msg.id) {
                           await m.restoreIfNeeded(msg)
                         }
                       }
@@ -845,6 +845,10 @@ struct Reader: View {
           fontSize: m.prefs.message, viewportHeight: max(160, height - 220),
           selectedText: { quotes[msg.id] = $0 }
         ).id(msg.id)
+        if msg.NeedsDownload == true {
+          Button(L("downloadMessage")) { Task { await m.restoreIfNeeded(msg, requested: true) } }
+            .disabled(m.isDownloading(msg.id))
+        }
         if let warning = msg.Warning, !warning.isEmpty { Text(WorkerText.localized(warning)).font(.caption) }
         if let files = msg.Files, !files.isEmpty {
           Divider()
@@ -915,7 +919,7 @@ struct Reader: View {
     guard let p = m.profile else { return }
     let source = m.paths.attachments.appendingPathComponent(p.id.uuidString).appendingPathComponent(
       file.Key)
-    preview.show(FilePreview(source: source, name: file.Name, media: file.Media), accent: m.prefs.accent)
+    preview.show(FilePreview(source: source, name: file.Name, received: true, paths: m.paths, media: file.Media), accent: m.prefs.accent)
   }
   func export(_ f: Attachment) {
     guard let p = m.profile else { return }
@@ -925,8 +929,9 @@ struct Reader: View {
       do {
         let source = m.paths.attachments.appendingPathComponent(p.id.uuidString)
           .appendingPathComponent(f.Key)
-        try Data(contentsOf: source, options: .mappedIfSafe).write(to: url, options: .atomic)
-      } catch { m.alert = L("couldNotSaveTheAttachment") }
+        try AttachmentExport.save(source, to: url, in: m.paths)
+      } catch is AttachmentStoreUnavailable { m.alert = L("connectOriginalAttachmentStore") }
+      catch { m.alert = L("couldNotSaveTheAttachment") }
     }
   }
 }

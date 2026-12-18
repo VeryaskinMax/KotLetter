@@ -176,15 +176,18 @@ struct ComposePanel: View {
       }
       fieldError(bodyError)
       ForEach(m.draft.paths, id: \.self) { p in
-        let url = URL(fileURLWithPath: p)
-        let name = m.draft.filenames?[p] ?? url.lastPathComponent
+        let url = m.draft.attachmentURL(p, in: m.paths)
+        let mailName = m.draft.filenames?[p]
+        let name = mailName ?? (p as NSString).lastPathComponent
+        let managed = mailName != nil || url?.standardizedFileURL.path.hasPrefix(m.paths.attachments.standardizedFileURL.path + "/") == true
         HStack(spacing: 2) {
           Button {
-            preview.show(FilePreview(source: url, name: name), accent: m.prefs.accent)
+            guard let url else { m.alert = L("attachmentUnavailable"); return }
+            preview.show(FilePreview(source: url, name: name, received: managed, paths: m.paths), accent: m.prefs.accent)
           } label: {
             HStack(spacing: 6) {
               Label(name, systemImage: "paperclip").lineLimit(1).truncationMode(.middle)
-              if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+              if !managed, let url, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
                 Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
                   .font(.caption).foregroundStyle(MailStyle.muted).fixedSize()
               }

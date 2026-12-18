@@ -19,9 +19,9 @@
       func model() -> MailModel {
         MailModel(
           paths: paths,
-          readCredentials: { _ in
+          readCredentials: { account in
             let secret = Secret(login: "sender", password: "fixture")
-            return Credentials(imap: secret, smtp: secret)
+            return Credentials(imap: secret, smtp: secret).editing(account)
           })
       }
       let people = MailingList("Анна <anna@example.test>\r\nB@example.test; ANNA@example.test, bad")

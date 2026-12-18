@@ -1,6 +1,6 @@
 # Building KotLetter on macOS
 
-Use macOS 14 or later, Apple Command Line Tools with Swift and the macOS SDK, Go 1.26.1 and Python 3.10 or newer. Keep CGO enabled for SQLite. The packaging script targets Apple Silicon. Run commands in this directory.
+Use macOS 14 or later, Apple Command Line Tools with Swift and the macOS SDK, Go 1.26.12 and Python 3.10 or newer. Keep CGO enabled for SQLite. The packaging script targets Apple Silicon. Run commands in this directory.
 
 ```sh
 python3 Tests/check-localization.py
@@ -9,7 +9,7 @@ python3 Tests/check-localization.py
 sh Packaging/sign-app.sh verify .build/products.noindex/KotLetter.app
 ```
 
-The release tests use fixtures and loopback servers. The first run may need network access for Go modules. Additional interactive UI tests require a logged-in desktop. Never test with a real profile or run a second copy against an open store. Use a separate macOS account for manual experiments.
+The release tests use fixtures and loopback servers. The release check verifies Go modules and runs `govulncheck` against the Go vulnerability database. Allow network access for the database and tool downloads. Additional interactive UI tests require a logged-in desktop. Never test with a real profile or run a second copy against an open store. Use a separate macOS account for manual experiments.
 
 The build keeps the latest verified app in `.build/products.noindex/`. An unsuccessful build leaves the previous version in place. Each run uses a private directory in `.build/work.noindex/` and removes it on exit, including on errors and handled interruptions. The `.noindex` directories keep development copies out of Spotlight. For one-off tasks, run `Packaging/with-build-work.sh command [args...]` and write temporary files to `$KOTLETTER_WORK`. Save any archives you want to keep outside that directory.
 
@@ -40,7 +40,7 @@ Increase both the marketing version and build number for each release. Update `v
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.3-arm64.dmg
+./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.4-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

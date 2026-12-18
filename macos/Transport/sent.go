@@ -134,12 +134,12 @@ func (s *store) send(r request, submit func(request, []byte, []string) error) er
 		r.DraftDigest = ""
 		wire, to, e = s.mailingLetter(r)
 	} else {
-		wire, to, e = outgoing(r.Draft)
+		wire, to, e = buildOutgoing(r.Draft, s.draftOpener(r.Draft))
 	}
 	if e != nil {
 		return e
 	}
-	m, e := parse(bytes.NewReader(wire), 0, s.dir)
+	m, e := parseComplete(bytes.NewReader(wire), bytes.NewReader(wire), 0, s.files)
 	if e != nil {
 		return e
 	}

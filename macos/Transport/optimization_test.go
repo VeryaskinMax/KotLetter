@@ -201,10 +201,11 @@ func TestForwardSelectionSnapshot(t *testing.T) {
 
 func TestMalformedReaderKeepsOriginalBytes(t *testing.T) {
 	dir := t.TempDir()
+	filesRoot := testRoot(t, dir)
 	wire := []byte("not a header\r\n\r\noriginal")
 	reader := bytes.NewReader(append([]byte("prefix"), wire...))
 	reader.Seek(6, 0)
-	m, err := parse(reader, 0, dir)
+	m, err := parse(reader, 0, filesRoot)
 	if err != nil || len(m.Files) != 1 {
 		t.Fatal(err, m.Warning)
 	}

@@ -107,6 +107,7 @@ func (f *fixture) move(src string, v, id uint32, dest string) error {
 func setup(t *testing.T) (request, *store, *fixture) {
 	t.Helper()
 	r := request{Root: t.TempDir(), Attachments: t.TempDir(), Profile: "account", Size: 2, Folder: "Входящие", Page: 1}
+	r.AttachmentRoot = testIdentity(t, r.Attachments)
 	s, e := openStore(r)
 	if e != nil {
 		t.Fatal(e)
@@ -504,7 +505,7 @@ func TestOutgoingRoundTrip(t *testing.T) {
 	if e != nil || len(to) != 1 {
 		t.Fatal(e)
 	}
-	m, e := parse(strings.NewReader(string(data)), 1, t.TempDir())
+	m, e := parse(strings.NewReader(string(data)), 1, testRoot(t, t.TempDir()))
 	if e != nil || m.Subject != d.Subject || m.Body != d.Body || len(m.Files) != 1 {
 		t.Fatal("MIME round trip", e)
 	}

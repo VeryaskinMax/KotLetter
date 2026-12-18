@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -101,6 +100,9 @@ func (s *store) editDraft(id int64) (letter, error) {
 		return letter{}, draftChanged
 	}
 	m := rows[0]
+	if m.NeedsDownload {
+		return m, nil // The editor requests confirmation before restoring this draft.
+	}
 	if m.Warning != "" {
 		return letter{}, notice("Не удалось безопасно открыть повреждённый черновик для редактирования.")
 	}
@@ -112,15 +114,17 @@ func (s *store) editDraft(id int64) (letter, error) {
 			return letter{}, draftChanged
 		}
 		url := "kotletter-image://local/" + f.Key
-		path := filepath.Join(s.dir, f.Key)
-		info, e := os.Lstat(path)
+		if s.files == nil {
+			return letter{}, attachmentUnavailable
+		}
+		info, e := s.files.Lstat(f.Key)
 		if e != nil || !info.Mode().IsRegular() {
 			return letter{}, notice("Не удалось открыть вложение черновика.")
 		}
 		if strings.Contains(m.HTML, url) {
 			switch f.Media {
 			case "image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp":
-				data, e := os.ReadFile(path)
+				data, e := s.files.ReadFile(f.Key)
 				if e != nil {
 					return letter{}, e
 				}

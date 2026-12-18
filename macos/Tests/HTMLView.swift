@@ -6,6 +6,7 @@ private struct TestPane: View {
   let html: String
   let attachments: [Attachment]
   let directory: URL
+  let locations: Locations
   var viewport = 200.0
   @ViewState var height = 200.0
   var body: some View {
@@ -13,7 +14,7 @@ private struct TestPane: View {
       VStack(alignment: .leading, spacing: 0) {
         HTMLMessage(
           html: html, attachments: attachments, directory: directory, fontSize: 14,
-          viewportHeight: viewport, height: $height
+          viewportHeight: viewport, height: $height, locations: locations
         )
         .frame(height: min(viewport, height))
         Text("После письма").frame(height: 700)
@@ -565,9 +566,13 @@ private struct TestPane: View {
       try await checkSignaturePaste()
       return
     }
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
-    defer { try? FileManager.default.removeItem(at: dir) }
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let locations = Locations(root: base, attachments: base.appendingPathComponent("attachments"))
+    try locations.prepare()
+    try locations.rememberAttachmentStore(locations.currentAttachmentStoreID())
+    let dir = locations.attachments.appendingPathComponent(UUID().uuidString)
+    try PrivateFiles.directory(dir)
     let key = String(repeating: "a", count: 64)
     let image = NSBitmapImageRep(
       bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 3, bitsPerSample: 8, samplesPerPixel: 4,
@@ -581,7 +586,7 @@ private struct TestPane: View {
       + "<script>document.title='active'</script></body></html>"
     let view = TestPane(
       html: markup, attachments: [Attachment(Name: "receipt.png", Key: key, Media: "image/png")],
-      directory: dir)
+      directory: dir, locations: locations)
     let host = NSHostingView(rootView: view)
     let window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 480, height: 240), styleMask: [.titled],
@@ -624,7 +629,7 @@ private struct TestPane: View {
                 await query(w, "window.testMarker") == 17
           else { throw Failure("Изменение размера перезагрузило письмо") }
           host.rootView = TestPane(html: "<p id='next'>Другое письмо</p>",
-            attachments: view.attachments, directory: dir)
+            attachments: view.attachments, directory: dir, locations: locations)
           for _ in 0..<50 {
             try await Task.sleep(for: .milliseconds(40))
             if !w.isLoading, await query(w, "Number(!!document.getElementById('next') && !window.testMarker)") == 1 {

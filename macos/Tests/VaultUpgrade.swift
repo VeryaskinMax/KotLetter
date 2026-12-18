@@ -39,9 +39,22 @@ import Security
     case "verify":
       guard try Vault.load(id) == updated else { throw Failure("Updated data unavailable after upgrade") }
       try Vault.update(id, initial)
+      let legacy = try Vault.load(id)
+      guard legacy.servers == nil else { throw Failure("Unexpected legacy binding") }
+      var profile = Profile()
+      profile.key = id
+      profile.imap = Endpoint(host: "imap.example.invalid", port: 993)
+      profile.smtp = Endpoint(host: "smtp.example.invalid", port: 587, security: "STARTTLS")
+      let confirmed = legacy.editing(profile)
+      try Vault.update(id, confirmed)
       DispatchQueue.concurrentPerform(iterations: 3) { _ in
-        precondition((try? Vault.load(id)) == initial)
+        precondition((try? Vault.load(id)) == confirmed)
       }
+      let saved = try Vault.load(id)
+      guard try saved.secret(smtp: true, for: profile) == initial.smtp else { throw Failure("Missing SMTP approval") }
+      profile.smtp.port = 465
+      guard (try? saved.secret(smtp: true, for: profile)) == nil else { throw Failure("Stale SMTP approval") }
+      print("PASS legacy password record upgraded through Vault, changed server rejected")
       try Vault.remove(id)
       guard try VaultStore.perform(.load, id, nil).0 == errSecItemNotFound else {
         throw Failure("Expected removal of test entry")
