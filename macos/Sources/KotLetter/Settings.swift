@@ -285,6 +285,15 @@ struct GeneralPanel: View {
   @ViewState var list = 13.0
   @ViewState var message = 14.0
   @ViewState var issue = ""
+  #if KOTLETTER_SPARKLE
+  private var hasUnsavedChanges: Bool {
+    let p = m.prefs
+    return interval != p.checkInterval || instantMail != p.instantMail || size != p.size
+      || batchSize != p.relatedSize || accent != p.accent || side != p.sidebar
+      || list != p.list || message != p.message || automaticUpdates != m.releases.automatic
+      || language != AppLanguage.current
+  }
+  #endif
   var body: some View {
     VStack(alignment: .leading) {
       ScrollView {
@@ -317,6 +326,14 @@ struct GeneralPanel: View {
               Text(L("releaseCurrent", ReleaseInfo.version)).foregroundStyle(MailStyle.muted)
             case .available(let version):
               UpdateButton(version: version, compact: false)
+                #if KOTLETTER_SPARKLE
+                .disabled(hasUnsavedChanges)
+                #endif
+              #if KOTLETTER_SPARKLE
+              if hasUnsavedChanges {
+                Text(L("saveBeforeUpdate")).font(.caption).foregroundStyle(MailStyle.muted)
+              }
+              #endif
             case .failed:
               Text(L("releaseCheckFailed")).foregroundStyle(.red)
             }

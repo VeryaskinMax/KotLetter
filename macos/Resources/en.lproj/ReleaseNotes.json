@@ -1,18 +1,10 @@
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "title": "What’s new in KotLetter",
   "changes": [
-    "Confirm your mail servers before the first connection with a saved password. Downloaded messages stay available offline.",
-    "Online logos are off by default. Turning them off stops ongoing downloads. Loading images on request now applies to one message at a time.",
-    "Restoring settings from a backup turns off online sender logos and automatic loading of remote images.",
-    "After recovery, you can read local mail. KotLetter waits until you resume sync for each profile before sending read status changes or automatically downloading original messages.",
-    "KotLetter no longer uses old password references from backups. Sign in again with the original IMAP username. Restore profiles added after the backup separately in Settings.",
-    "Recovery skips profiles recorded as removed. After recovery, confirm any unfinished removal in Settings → Mail Profiles.",
-    "If prompted, connect the original attachment drive and confirm the folder once. You can still read downloaded mail while attachment access and cleanup are paused.",
-    "Drafts keep their attachments when you move mail or attachments. Folder cleanup preserves files still used by drafts.",
-    "If removal is interrupted, reconnect the original attachment drive. For each removal from an earlier build, check the profile ID and folder path before confirming.",
-    "Download messages over 32 MiB on request, up to 128 MiB. Saved mail attachments and Quick Look copies carry a macOS quarantine label.",
-    "Updated mail libraries and SQLite, restricted local file permissions and added cleanup retries after profile removal and password changes."
+    "When updating from 1.2.1–1.2.4, save your changes and close Settings with × before clicking “Install and Relaunch”.",
+    "Starting with 1.2.5, KotLetter closes Settings before starting the updater so macOS can relaunch the app.",
+    "If you have unsaved changes in General settings, KotLetter asks you to save them first."
   ],
   "link": "View release on GitHub"
 }

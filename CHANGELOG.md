@@ -1,4 +1,9 @@
-# KotLetter 1.2.4
+# KotLetter 1.2.5
+
+- When updating from 1.2.1–1.2.4, save your changes and close Settings before clicking **Install and Relaunch**.
+- Updates started in 1.2.5 now wait for Settings to close so macOS can quit and relaunch KotLetter. If you have unsaved changes, save them before starting the update.
+
+## KotLetter 1.2.4
 
 - Check both mail servers once per existing password-based profile. Downloaded mail remains available offline until you approve.
 - Approve remote images per message in on-request mode. Previous sender lists remain visible. Downloading logos from websites is now opt-in. Turning it off stops ongoing downloads.

@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">A native macOS mail client for multiple IMAP accounts, with local search and a separate inbox for each profile.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.4">Release 1.2.4</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.5">Release 1.2.5</a> · <a href="LICENSE">MIT</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -11,7 +11,7 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.2.4 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.4/KotLetter-1.2.4-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.4/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
+[Download the 1.2.5 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.5/KotLetter-1.2.5-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.5/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
 ### First launch from the DMG
 
@@ -20,7 +20,7 @@ KotLetter uses a local signing certificate. Apple has not notarized this build a
 1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
 
    ```sh
-   grep '  KotLetter-1.2.4-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.2.5-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
@@ -43,9 +43,11 @@ If Homebrew asks for trust, approve just this formula with `brew trust --formula
 
 If you installed KotLetter 1.2.1 or later from the official DMG, you can update directly in the app without downloading another disk image.
 
+**If you are updating from 1.2.1–1.2.4**, once the update window appears, save any changes in Settings and close Settings with × before clicking **Install and Relaunch**. You can also start the update from the toolbar with Settings closed. Starting with 1.2.5, KotLetter closes Settings before starting the updater.
+
 1. Choose **KotLetter → Check for Updates…** or wait for the daily check. When an update is available, click its version number in the toolbar or under **Settings → General**.
 2. Review the changes before downloading. Release notes are included starting with 1.2.3. When you update from KotLetter 1.2.2 or later, the dialog and notes use the language selected in KotLetter. Version 1.2.1 may show the dialog in English.
-3. Save your settings and wait for outgoing messages to finish sending. Click **Install Update**. When the download finishes, click **Install and Relaunch**.
+3. Wait for outgoing messages to finish sending. Click **Install Update**. When the download finishes, click **Install and Relaunch**.
 
 While running, KotLetter checks GitHub once a day for stable releases. To disable automatic checks, clear **Check for updates daily** under **Settings → General** and click **Save**. You can still check manually at any time. Sparkle verifies the signatures of the update feed and archive. You do not need a GitHub token or your own signing keys.
 

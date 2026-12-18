@@ -2,6 +2,23 @@ import AppKit
 import SwiftUI
 
 extension MailModel {
+  func requestUpdate(fromSettings: Bool, launch: @escaping @MainActor () -> Void) {
+    guard updateAfterSettings == nil, sheet == (fromSettings ? .settings : nil),
+          prepareForUpdate() else { return }
+    guard fromSettings else { launch(); return }
+    // AppKit can refuse Sparkle's quit request while a modal sheet is attached.
+    // Clearing the binding only starts dismissal. Wait for the sheet's onDismiss.
+    updateAfterSettings = launch
+    sheet = nil
+  }
+
+  func sheetDidDismiss() {
+    guard let launch = updateAfterSettings else { return }
+    updateAfterSettings = nil
+    guard sheet == nil, prepareForUpdate() else { return }
+    launch()
+  }
+
   // A send or a new edit can start between downloading and confirming a restart.
   func prepareForUpdate() -> Bool {
     guard sendingDrafts.isEmpty, mailings.active.isEmpty else {
@@ -17,21 +34,18 @@ extension MailModel {
   let version: StableVersion
   let compact: Bool
   @EnvironmentObject private var model: MailModel
-  @ViewState private var failed = false
 
   var body: some View {
     #if KOTLETTER_SPARKLE
-    Button {
-      guard model.prepareForUpdate() else { return }
-      model.releases.install(version) { failed = true }
+    Button { [model] in
+      model.requestUpdate(fromSettings: !compact) { [weak model, version] in
+        model?.releases.install(version) { [weak model] in model?.failedUpdate = version }
+      }
     } label: {
       label(L("installRelease", version.name))
     }
     .disabled(model.releases.installing)
-    .alert(L("updateLaunchFailed"), isPresented: $failed) {
-      Button(L("releaseAvailable", version.name)) { NSWorkspace.shared.open(version.page) }
-      Button(L("cancel"), role: .cancel) {}
-    }
+    .accessibilityIdentifier(compact ? "install-toolbar-update" : "install-settings-update")
     #else
     Link(destination: version.page) { label(L("releaseAvailable", version.name)) }
     #endif

@@ -348,7 +348,7 @@ struct Workspace: View {
       } message: { folder in
         Text(L("markFolderRead", m.profile?.displayFolder(folder) ?? folderTitle(folder)))
       }
-      .sheet(item: $m.sheet) { item in
+      .sheet(item: $m.sheet, onDismiss: { m.sheetDidDismiss() }) { item in
         Group { switch item {
         case .settings: SettingsPanel()
         case .rules: RulesPanel()
@@ -356,7 +356,15 @@ struct Workspace: View {
         case .mailings: MailingReports(center: m.mailings)
         case .createFolder: CreateFolderPanel()
         } }.mailControls(accent: m.prefs.accent)
-      }.alert(
+      }
+      .alert(L("updateLaunchFailed"), isPresented: Binding(
+        get: { m.failedUpdate != nil && m.sheet == nil },
+        set: { if !$0 { m.failedUpdate = nil } }), presenting: m.failedUpdate
+      ) { version in
+        Button(L("releaseAvailable", version.name)) { NSWorkspace.shared.open(version.page) }
+        Button(L("cancel"), role: .cancel) {}
+      }
+      .alert(
         "KotLetter",
         isPresented: Binding(
           get: { m.alert != nil && m.sheet == nil }, set: { if !$0 { m.alert = nil } })

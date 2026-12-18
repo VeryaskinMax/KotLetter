@@ -320,6 +320,8 @@ private struct FolderState: Decodable {
   let inboxNotifications = InboxNotifications()
   let diagnostics = LocalDiagnostics()
   let releases = ReleaseChecker()
+  var updateAfterSettings: (@MainActor () -> Void)?
+  @Published var failedUpdate: StableVersion?
   private var pendingInbox = Set<UUID>()
   private var checkingInboxOnly = Set<UUID>()
   private var sleeping = false

@@ -42,12 +42,53 @@ import Foundation
     defer { try? FileManager.default.removeItem(at: root) }
     let model = MailModel(paths: Locations(root: root, attachments: root.appendingPathComponent("attachments")))
     let pending = root.appendingPathComponent("pending.json")
+    var launches = 0
+    let launch = { @MainActor in
+      precondition(model.sheet == nil)
+      launches += 1
+    }
+    model.sheet = .settings
+    model.requestUpdate(fromSettings: true, launch: launch)
+    precondition(model.sheet == nil && launches == 0)
+    model.requestUpdate(fromSettings: false, launch: launch)
+    precondition(launches == 0)
+    model.sheetDidDismiss()
+    model.sheetDidDismiss()
+    precondition(launches == 1)
+    model.requestUpdate(fromSettings: false, launch: launch)
+    precondition(launches == 2)
+
+    model.sheet = .settings
+    model.requestUpdate(fromSettings: true, launch: launch)
+    model.sheet = .compose
+    model.sheetDidDismiss()
+    model.requestUpdate(fromSettings: true, launch: launch)
+    model.requestUpdate(fromSettings: false, launch: launch)
+    precondition(model.sheet == .compose && launches == 2)
+    model.sheet = nil
+    model.sheetDidDismiss()
+    precondition(launches == 2)
+    print("PASS update waits for Settings dismissal once, toolbar starts directly, other sheets stay open")
+
+    model.sheet = .settings
     model.sendingDrafts.insert(pending)
     precondition(!model.prepareForUpdate())
+    model.requestUpdate(fromSettings: true, launch: launch)
+    precondition(model.sheet == .settings && launches == 2)
     model.sendingDrafts.remove(pending)
+    model.requestUpdate(fromSettings: true, launch: launch)
+    precondition(model.sheet == nil)
+    model.sendingDrafts.insert(pending)
+    model.sheetDidDismiss()
+    model.sendingDrafts.remove(pending)
+    model.sheetDidDismiss()
+    precondition(launches == 2)
     model.composer.edit(Draft(), at: pending) {}
     precondition(model.prepareForUpdate() && FileManager.default.fileExists(atPath: pending.path))
     model.composer.edit(Draft(), at: pending.appendingPathComponent("impossible")) {}
+    model.sheet = .settings
+    model.requestUpdate(fromSettings: true, launch: launch)
+    precondition(model.sheet == .settings && launches == 2)
     precondition(!model.prepareForUpdate())
     print("PASS update guards for sending, pending draft and failed save")
 
