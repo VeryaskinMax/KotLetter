@@ -105,6 +105,11 @@ internal fun PrimaryButton(title: String, enabled: Boolean, action: () -> Unit) 
 
 @Composable
 internal fun SignIn(model: InboxModel) {
+    var showUpdates by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showUpdates && model.updates.supported) {
+        WelcomeUpdates(model.updates) { showUpdates = false }
+        return
+    }
     var fullProfile by remember { mutableStateOf(false) }
     if (model.mapping != null) {
         FolderMappingScreen(model)
@@ -133,6 +138,7 @@ internal fun SignIn(model: InboxModel) {
             model.problem?.let { Label(stringResource(it), 15, color = Ink.error, lines = Int.MAX_VALUE) }
             PrimaryButton(R.string.profiles_add) { fullProfile = true }
             TransferEntry { model.macTransferAction = it }
+            if (model.updates.supported) UpdateEntry(model.updates) { showUpdates = true }
         }
     }
 }

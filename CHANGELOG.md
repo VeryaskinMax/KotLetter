@@ -1,4 +1,10 @@
-# KotLetter 1.3.0
+# KotLetter 1.3.1 for Android
+
+- Check for updates from the welcome screen or Settings. The optional automatic check runs on app open at most once a day.
+- Download an update with progress and cancellation. KotLetter checks the APK and its signature before Android asks you to approve installation.
+- Install this APK over the public 1.3.0 build once to enable in-app updates. Mac stays on 1.3.0.
+
+## KotLetter 1.3.0
 
 - First public Android release for ARM64 phones running Android 8.0 or later. Read mail offline, search across accounts, manage folders and rules, write rich text replies and preview attachments.
 - Set up Android over local Wi-Fi by scanning a QR code in Mac settings. Select profiles, folder mappings and rules. Authorize password transfer separately or sign in later.

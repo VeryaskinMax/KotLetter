@@ -1,0 +1,23 @@
+<resources>
+    <string name="updates_title">App updates</string>
+    <string name="settings_update_available">Settings, update available</string>
+    <string name="update_build">Android · Build %1$d</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking GitHub…</string>
+    <string name="update_automatic">Check for updates automatically</string>
+    <string name="update_auto_hint">When you open KotLetter, the app checks GitHub at most once a day. Downloads and installation require your approval.</string>
+    <string name="update_current">KotLetter is up to date.</string>
+    <string name="update_available">KotLetter %1$s is available</string>
+    <string name="update_download">Download update · %1$s</string>
+    <string name="update_progress">Downloading · %1$d%%</string>
+    <string name="update_verifying">Verifying the update…</string>
+    <string name="update_allow">Allow installation</string>
+    <string name="update_allow_hint">Update verified. Allow installs from KotLetter in Android settings, then return here to confirm the update in the system installer.</string>
+    <string name="update_install">Install update</string>
+    <string name="update_install_hint">Update verified. Android will ask you to confirm installation.</string>
+    <string name="update_restart">KotLetter will close during installation. Open it again afterwards. Your profiles and mail will stay on this device.</string>
+    <string name="update_check_error">Could not check GitHub. Check your connection or try again later.</string>
+    <string name="update_download_error">Download failed. Check your connection and free space, then try again.</string>
+    <string name="update_invalid">The update could not be verified. Installation stopped. Check for updates again.</string>
+    <string name="update_installer_error">Could not open the Android installer. Check the permission to install apps from KotLetter.</string>
+</resources>

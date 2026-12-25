@@ -41,6 +41,7 @@ private enum class Section(val title: Int, val icon: Glyph) {
     RULES(R.string.rules_title, Glyph.Rules),
     PRIVACY(R.string.settings_privacy, Glyph.Lock),
     DIAGNOSTICS(R.string.settings_diagnostics, Glyph.Diagnostics),
+    UPDATES(R.string.updates_title, Glyph.Download),
 }
 
 @Composable
@@ -80,6 +81,7 @@ internal fun SettingsHome(model: InboxModel, close: () -> Unit, signOut: (Accoun
         if (panel == null) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 for (item in Section.entries) {
+                    if (item == Section.UPDATES && !model.updates.supported) continue
                     if (item == Section.RULES && BuildConfig.DEMO) continue
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { section = item }
                         .heightIn(min = 62.dp).padding(horizontal = 21.dp, vertical = 12.dp),
@@ -87,6 +89,9 @@ internal fun SettingsHome(model: InboxModel, close: () -> Unit, signOut: (Accoun
                         horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         Icon(item.icon, Ink.primary, 23)
                         Label(stringResource(item.title), 17, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2)
+                        if (item == Section.UPDATES) model.updates.release?.let {
+                            Label(it.version, 14, color = Ink.link, weight = FontWeight.SemiBold)
+                        }
                         Icon(Glyph.Forward, Ink.muted, 18)
                     }
                 }
@@ -97,6 +102,7 @@ internal fun SettingsHome(model: InboxModel, close: () -> Unit, signOut: (Accoun
                 .padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (panel) {
                     Section.GENERAL -> GeneralPanel(model)
+                    Section.UPDATES -> UpdatePanel(model.updates)
                     Section.RULES -> Unit // Full screen above, with its own editor and navigation.
                     Section.PROFILE -> ProfilePanel(model, { adding = true }, { editing = it }, signOut,
                         { ordering = true })

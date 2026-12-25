@@ -8,6 +8,10 @@ Scanning a short-lived QR code pairs your phone with your Mac on the local netwo
 
 The camera is used to scan the code. You can also choose a local QR image. Treat saved QR images like other private account information.
 
+## Android updates
+
+Official Android builds check public GitHub releases on app open at most once a day by default. Turn this off in **Settings → App updates**. You can still check manually. GitHub sees network request information such as your IP address. The updater sends no mail, profile data or sign-in credentials. It downloads an APK into the app cache only on request. KotLetter checks the file size, SHA-256 digest, package, version and signing certificate before requesting installation through Android.
+
 ## Mac storage
 
 By default, KotLetter stores settings, local drafts and per-profile mail databases under `~/.config/kotletter/`. Mail and attachments can contain sensitive information. Protect the entire folder, exported files and backups. Keychain protects saved account credentials. It does not encrypt the SQLite databases.

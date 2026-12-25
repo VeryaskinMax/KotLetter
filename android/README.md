@@ -1,4 +1,4 @@
-# KotLetter для Android 1.3.0
+# KotLetter для Android 1.3.1
 
 Откройте каталог `android` в Android Studio. Приложение рассчитано на ARM64
 с Android 8.0 и новее (API 26+). Для проверки на Mac с Apple Silicon подходит
@@ -9,6 +9,23 @@
 входа. Если ящик уже настроен, нажмите шестерёнку над списком писем
 и выберите **General → Language → Русский**. Далее в инструкции
 используются русские названия.
+
+## Обновления из GitHub
+
+**Как обновить приложение.** Если у вас публичная 1.3.0, один раз установите APK 1.3.1 поверх неё. Начиная с 1.3.1 откройте **Настройки → Обновления приложения → Проверить обновления**. До входа в почту этот раздел доступен на стартовом экране. Когда появится новая версия, нажмите **Скачать обновление**. После проверки файла подтвердите установку в Android. При первом обновлении система может запросить разрешение на установку из KotLetter. Вернитесь в приложение после выдачи разрешения. После установки откройте KotLetter снова.
+
+При открытии KotLetter проверяет GitHub не чаще раза в сутки. О наличии новой версии сообщает точка на шестерёнке. Автоматическую проверку можно отключить в том же разделе. Приложение скачивает APK только по вашей команде.
+
+Проверка и установка доступны только в официальном APK с постоянной подписью. Клиент ищет стабильные выпуски с тегами `android-vX.Y.Z` и `vX.Y.Z` и файлом `KotLetter-X.Y.Z-arm64.apk`. Для отдельного выпуска Android оставьте параметр GitHub `make_latest` равным `false`, чтобы адрес последнего релиза для Mac по-прежнему вёл на подписанную ленту Sparkle. Увеличивайте и `versionName`, и `versionCode`.
+
+Проверка [выбора версии и загрузки](tests/GitHubUpdatesTest.kt) из каталога `android` на Mac
+
+```sh
+plugins="/Applications/Android Studio.app/Contents/plugins"
+mkdir -p build
+"$plugins/Kotlin/kotlinc/bin/kotlinc" -cp "$plugins/design-tools/lib/layoutlib.jar" app/src/main/java/ru/kotletter/android/GitHubUpdates.kt tests/GitHubUpdatesTest.kt -include-runtime -d build/github-updates.jar
+java -cp "build/github-updates.jar:$plugins/design-tools/lib/layoutlib.jar" ru.kotletter.android.GitHubUpdatesTestKt
+```
 
 ## Перенос настроек с компьютера
 
@@ -721,7 +738,7 @@ python3 -B tests/compare_inbox.py --all "$HOME/.config/kotletter/mail/<uuid>.sql
 | `debug` | `ru.kotletter.android.dev` | Отладка только с тестовыми аккаунтами |
 | `demo` | `ru.kotletter.android.demo` | 12 вымышленных писем, отдельная база, без разрешения на интернет |
 
-[Публичный APK](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk)
+[Публичный APK](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/KotLetter-1.3.1-arm64.apk)
 и `local` используют один идентификатор приложения и разные сертификаты.
 Установить один поверх другого не получится. Не удаляйте приложение,
 пока не сохраните локальные черновики и другие несинхронизированные данные.

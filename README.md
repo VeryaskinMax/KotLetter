@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Email for Mac and Android. Manage multiple accounts, search downloaded mail offline and set up your phone with a QR code.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Release 1.3.0</a> · <a href="LICENSE">MIT</a></p>
-<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.1">Android 1.3.1</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/KotLetter-1.3.1-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -12,7 +12,7 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **Android 8.0 or later · ARM64 · English and Russian**
 
-[Download the 1.3.0 APK](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS)
+[Download the 1.3.1 APK](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/KotLetter-1.3.1-arm64.apk) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/SHA256SUMS)
 
 Open folders across accounts from the sidebar. Select multiple messages, swipe to move mail, follow a conversation or find more messages from the same sender. Choose a sending account, format your reply and preview attachments before you send.
 
@@ -24,7 +24,11 @@ Open folders across accounts from the sidebar. Select multiple messages, swipe t
 
 Open the APK on your phone and confirm installation. Choose **Add profile**, test IMAP and SMTP, then select your folders. If you already use KotLetter on a Mac, you can copy your setup instead.
 
-For updates, install the APK from a later release. Local test builds use a different signing certificate. Save any unsynced drafts before switching builds. Uninstalling the app erases its local data.
+**Updating Android.** If you have the public 1.3.0 build, install the 1.3.1 APK over it once. Starting with 1.3.1, open **Settings → App updates → Check for updates**. You can also open App updates from the welcome screen before sign-in. When a new version appears, tap **Download update**. Once the file is verified, confirm installation in Android. The first time, Android may ask you to allow installs from KotLetter. Return to the app after granting permission. Reopen KotLetter after installation.
+
+KotLetter checks GitHub when you open the app, at most once a day. A dot on the settings icon indicates an available update. Turn off automatic checks in App updates if you prefer. The APK downloads only at your request.
+
+Local test builds use a different signing certificate. Save any unsynced drafts before switching builds. Uninstalling the app erases its local data.
 
 <details><summary>APK signing certificate fingerprint (SHA-256)</summary>
 

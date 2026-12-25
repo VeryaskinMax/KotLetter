@@ -119,6 +119,7 @@ internal data class ProfileCheckNotice(val address: String, val message: Int)
 private val reads = Dispatchers.IO.limitedParallelism(1)
 
 class InboxModel(app: Application) : AndroidViewModel(app) {
+    internal val updates = AppUpdates(app, viewModelScope)
     private val appContext = app
     private var comparison: Job? = null
     private var flagRefresh: Job? = null

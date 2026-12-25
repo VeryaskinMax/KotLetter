@@ -1,0 +1,23 @@
+<resources>
+    <string name="updates_title">Обновления приложения</string>
+    <string name="settings_update_available">Настройки, доступно обновление</string>
+    <string name="update_build">Android · Сборка %1$d</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяем GitHub…</string>
+    <string name="update_automatic">Проверять обновления автоматически</string>
+    <string name="update_auto_hint">При открытии KotLetter проверяет GitHub не чаще раза в сутки. Скачивание и установка начнутся только с вашего согласия.</string>
+    <string name="update_current">Установлена последняя версия KotLetter.</string>
+    <string name="update_available">Доступна версия %1$s</string>
+    <string name="update_download">Скачать обновление · %1$s</string>
+    <string name="update_progress">Загрузка · %1$d%%</string>
+    <string name="update_verifying">Проверяем файл обновления…</string>
+    <string name="update_allow">Разрешить установку</string>
+    <string name="update_allow_hint">Файл проверен. Разрешите установку из KotLetter в настройках Android. Вернитесь в приложение и подтвердите обновление в системном окне.</string>
+    <string name="update_install">Установить обновление</string>
+    <string name="update_install_hint">Файл проверен. Android попросит подтвердить установку.</string>
+    <string name="update_restart">Во время установки KotLetter закроется. Откройте его снова после обновления. Профили и письма останутся на устройстве.</string>
+    <string name="update_check_error">Не удалось проверить обновления на GitHub. Проверьте соединение или повторите позже.</string>
+    <string name="update_download_error">Не удалось скачать обновление. Проверьте соединение и свободное место на устройстве.</string>
+    <string name="update_invalid">Файл не прошёл проверку. Установка остановлена. Проверьте обновления ещё раз.</string>
+    <string name="update_installer_error">Не удалось открыть установщик Android. Проверьте разрешение на установку приложений из KotLetter.</string>
+</resources>

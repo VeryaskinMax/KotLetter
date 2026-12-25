@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.updates.check(manual = false)
         if (!BuildConfig.DEMO) folderWatch.show {
             applicationContext.watchFolder(model, folderWatch)
         }
@@ -323,7 +324,13 @@ private fun InboxContent(
                             Ink.link, onClick = details)
                     }
                     Action(Glyph.Search, R.string.search, onClick = search)
-                    if (!BuildConfig.DEMO) Action(Glyph.Gear, R.string.account_settings, onClick = settings)
+                    if (!BuildConfig.DEMO) Box {
+                        val available = model.updates.release != null
+                        Action(Glyph.Gear, if (available) R.string.settings_update_available
+                            else R.string.account_settings, onClick = settings)
+                        if (available) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)
+                            .size(9.dp).background(Ink.blue, CircleShape))
+                    }
                 }
             }
             if (model.folder != DRAFTS && !model.actions.selecting) FilterBar(model.filter, model::select)
