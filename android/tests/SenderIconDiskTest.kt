@@ -37,8 +37,36 @@ fun main() {
         val outside = File(root, "outside").apply { writeBytes(png) }
         Files.createSymbolicLink(image.toPath(), outside.toPath())
         check(store.read(domain, now).png == null)
-        store.clear()
+        check(store.clear())
         check(!files.exists() && outside.readBytes().contentEquals(png))
+        check(store.clear()) // Android may already have evicted the cache.
+
+        // A nonempty directory makes deletion fail deterministically, even
+        // when tests run as root. Do not recurse into unrelated content.
+        val obstacle = File(files, "obstacle")
+        check(obstacle.mkdirs())
+        val child = File(obstacle, "file").apply { writeBytes(png) }
+        check(!store.clear() && child.exists())
+        // Simulate a leftover icon and the single persisted retry bit.
+        image.writeBytes(png)
+        var pending = true
+        val reopened = SenderIconDisk(root) { pending }
+        check(reopened.read(domain, now).png == null)
+        reopened.save(domain, byteArrayOf(42))
+        check(image.readBytes().contentEquals(png))
+        check(child.delete())
+        check(reopened.clear())
+        pending = false
+        check(!files.exists() && reopened.read(domain, now).png == null)
+        reopened.save(domain, png)
+        check(reopened.read(domain, now).png!!.contentEquals(png))
+
+        // A link at the directory itself must never be followed.
+        check(reopened.clear())
+        val elsewhere = File(root, "other").apply { mkdir() }
+        val kept = File(elsewhere, "kept.png").apply { writeBytes(png) }
+        Files.createSymbolicLink(files.toPath(), elsewhere.toPath())
+        check(reopened.clear() && kept.readBytes().contentEquals(png))
         repeat(530) { store.save("d$it.example.test", null) }
         check(files.listFiles()!!.size <= 512)
     } finally {

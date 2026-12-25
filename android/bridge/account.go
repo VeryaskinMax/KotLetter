@@ -35,7 +35,9 @@ func ExistingAccount(filesDir, profileID string) (*Mailbox, error) {
 	if info, err := os.Lstat(filepath.Join(mail, profileID+".sqlite")); err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("storage")
 	}
-	return &Mailbox{root: root}, nil
+	box := &Mailbox{root: root}
+	box.resumeParts()
+	return box, nil
 }
 
 // OpenAccount takes a fresh Android-generated UUID for each new account.
@@ -59,7 +61,9 @@ func OpenAccount(filesDir, profileID string) (*Mailbox, error) {
 	if err := prepareInbox(root); err != nil {
 		return nil, errors.New("storage")
 	}
-	return &Mailbox{root: root}, nil
+	box := &Mailbox{root: root}
+	box.resumeParts()
+	return box, nil
 }
 
 func validHost(host string) bool {

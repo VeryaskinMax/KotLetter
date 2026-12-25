@@ -14,7 +14,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -24,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import bridge.Bridge
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -56,26 +60,54 @@ internal object SenderLogoCache {
     private val locks = Array(3) { Mutex() }
     private val diskIO = Dispatchers.IO.limitedParallelism(1)
     private val cleanup = CoroutineScope(SupervisorJob() + diskIO)
+    // The retry marker belongs to this device. It contains no sender, profile,
+    // file name or error text and is independent of the imported logo setting.
+    private const val PENDING = "sender_icon_cleanup_pending"
+    private fun privacy(context: Context) = context.getSharedPreferences("device_privacy", Context.MODE_PRIVATE)
+    private fun pending(context: Context) = privacy(context).getBoolean(PENDING, false)
     private var disk: SenderIconDisk? = null
-    private fun store(context: Context) = disk ?: SenderIconDisk(context.cacheDir).also { disk = it }
-    @Volatile private var generation = 0
+    private fun store(context: Context) = disk ?: SenderIconDisk(context.cacheDir) {
+        pending(context)
+    }.also { disk = it }
+    var generation by mutableIntStateOf(0)
+        private set
+    var cleanupFailed by mutableStateOf(false)
+        private set
     @Volatile private var clearing: Job? = null
     private var requests: bridge.LogoSession? = null
 
     @Synchronized private fun session(context: Context, start: Int): bridge.LogoSession? {
-        if (start != generation) return null
+        if (start != generation || pending(context)) return null
         val prefs = context.getSharedPreferences("android_settings", Context.MODE_PRIVATE)
         val policy = ImagePolicy.fromSetting(prefs.getString("mail_images", null))
         if (!policy.allowLogos(prefs.getBoolean("sender_logos", false))) return null
         return requests ?: Bridge.newLogoSession().also { requests = it }
     }
 
+    @Synchronized fun resume(context: Context) {
+        if (pending(context) && clearing?.isActive != true) clear(context)
+    }
+
     @Synchronized fun clear(context: Context): Job {
-        generation++
+        val start = ++generation
+        val prefs = privacy(context)
+        prefs.edit { putBoolean(PENDING, true) }
         requests?.close()
         requests = null
         recent.evictAll()
-        return cleanup.launch { runCatching { store(context).clear() } }.also { clearing = it }
+        cleanupFailed = false
+        return cleanup.launch {
+            val done = runCatching { store(context).clear() }.getOrDefault(false)
+            withContext(Dispatchers.Main.immediate) {
+                // An earlier clear must not unlock a newer opt-out.
+                synchronized(this@SenderLogoCache) {
+                    if (start == generation) {
+                        if (done) prefs.edit { remove(PENDING) }
+                        cleanupFailed = !done
+                    }
+                }
+            }
+        }.also { clearing = it }
     }
 
     private fun online(context: Context): Boolean {
@@ -89,7 +121,7 @@ internal object SenderLogoCache {
         val lock = locks[(domain.hashCode() and Int.MAX_VALUE) % locks.size]
         lock.withLock {
             clearing?.join()
-            if (start != generation) return
+            if (start != generation || pending(context)) return
             val now = System.currentTimeMillis()
             val hit = recent.get(domain)
             if (hit != null && now < hit.until) {
@@ -149,11 +181,11 @@ internal object SenderLogoCache {
 @Composable
 internal fun SenderLogo(address: String) {
     val settings = LocalSettings.current
-    if (BuildConfig.DEMO || !settings.imagePolicy.allowLogos(settings.downloadLogos)) return
+    if (BuildConfig.DEMO || !settings.imagePolicy.allowLogos(settings.downloadLogos) || SenderLogoCache.cleanupFailed) return
     val domain = address.substringAfterLast('@', "").trim().lowercase()
     if (domain.isEmpty()) return
     val app = LocalContext.current.applicationContext
-    key(domain) {
+    key(domain, SenderLogoCache.generation) {
         val logo by produceState<Bitmap?>(null, app, domain) {
             SenderLogoCache.load(app, domain) { value = it }
         }

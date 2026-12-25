@@ -1,4 +1,11 @@
-# KotLetter 1.3.2 for Android
+# KotLetter 1.3.3 for Android
+
+- Reclaim unreferenced draft attachments after editing, deleting or discarding a draft. Retain shared files and retry interrupted cleanup.
+- Finish applying QR settings across app lock and show the result when you return.
+- Hide cached sender logos while cleanup is pending. Retry on startup or in Privacy.
+- Resume profile setup after unlocking without restoring passwords or pairing codes. Mac remains on 1.3.0.
+
+## KotLetter 1.3.2 for Android
 
 - Optionally lock KotLetter using Android authentication, choose a delay and restrict screenshots. App lock hides mail previews and notification actions while background sync continues.
 - Confirm changes to SMTP sign-in settings with a freshly entered password. Review any increase in remote image or logo access separately during QR setup. Unsaved transfer reviews expire after two minutes in the background.

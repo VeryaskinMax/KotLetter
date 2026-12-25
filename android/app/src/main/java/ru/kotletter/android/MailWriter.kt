@@ -70,6 +70,27 @@ internal class MailWriter(
     // A sender change is local to this editor. The mailbox behind the editor
     // and the active profile in the account store must stay where they were.
     private var editorBox: Mailbox? = null
+    private var lease: bridge.DraftEditor? = null
+
+    // Also protect imports that have not reached their first autosave.
+    private suspend fun withEditor(target: Mailbox, action: suspend () -> Unit) {
+        var next: bridge.DraftEditor? = null
+        try {
+            withContext(Dispatchers.IO) { next = target.beginDraftEdit() }
+            action()
+            releaseParts()
+            lease = next
+            next = null
+        } finally {
+            next?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } }
+        }
+    }
+
+    fun releaseParts() {
+        val previous = lease ?: return
+        lease = null
+        scope.launch(NonCancellable + Dispatchers.IO) { previous.close() }
+    }
     private var editorAccount by mutableStateOf<Account?>(null)
     private var editorHasDrafts by mutableStateOf(false)
     private var movedAutosave = false
@@ -201,17 +222,19 @@ internal class MailWriter(
                 configure = true
                 return@runAction
             }
-            val (draft, version) = withContext(Dispatchers.IO) {
-                Draft.decode(if (key != null) box.openDraft(key)
-                    else box.composeLocalizedMessage(kind, id, outgoing.address, app.mailLocale().language))
+            withEditor(box) {
+                val (draft, version) = withContext(Dispatchers.IO) {
+                    Draft.decode(if (key != null) box.openDraft(key)
+                        else box.composeLocalizedMessage(kind, id, outgoing.address, app.mailLocale().language))
+                }
+                val signature = outgoing.automaticSignature()
+                val initial = if (key == null && signature.text.isNotEmpty()) {
+                    val body = SignatureText(draft.body).withSender(SignatureText(""), signature)
+                    draft.copy(body = body.text, html = body.messageHtml())
+                } else draft
+                mode = kind
+                bind(initial, outgoing, version, signature)
             }
-            val signature = outgoing.automaticSignature()
-            val initial = if (key == null && signature.text.isNotEmpty()) {
-                val body = SignatureText(draft.body).withSender(SignatureText(""), signature)
-                draft.copy(body = body.text, html = body.messageHtml())
-            } else draft
-            mode = kind
-            bind(initial, outgoing, version, signature)
         }
     }
 
@@ -257,36 +280,38 @@ internal class MailWriter(
             val wasSaved = saved
             val saveCopy = wasSaved || dirty
             val target = withContext(profileIO) { Bridge.existingAccount(app.filesDir.absolutePath, profile.id) }
-            val signature = outgoing.automaticSignature()
-            val input = checkNotNull(fields).editor.value
-            val body = input.withSender(automatic, signature)
-            val language = app.mailLocale().language
-            val (next, version, hasFolder) = withContext(Dispatchers.IO) {
-                val hasFolder = target.snapshot()?.folders?.any { it.local == DRAFTS } == true
-                val (blank, _) = Draft.decode(target.composeLocalizedMessage("new", 0L, outgoing.address, language))
-                val files = old.files.map { file ->
-                    AttachmentStream(source.openDraftAttachment(file.token, file.size), file.size).use {
-                        uploadFile(target, file.name, file.size, it)
+            withEditor(target) {
+                val signature = outgoing.automaticSignature()
+                val input = checkNotNull(fields).editor.value
+                val body = input.withSender(automatic, signature)
+                val language = app.mailLocale().language
+                val (next, version, hasFolder) = withContext(Dispatchers.IO) {
+                    val hasFolder = target.snapshot()?.folders?.any { it.local == DRAFTS } == true
+                    val (blank, _) = Draft.decode(target.composeLocalizedMessage("new", 0L, outgoing.address, language))
+                    val files = old.files.map { file ->
+                        AttachmentStream(source.openDraftAttachment(file.token, file.size), file.size).use {
+                            uploadFile(target, file.name, file.size, it)
+                        }
                     }
+                    val next = old.copy(key = blank.key, from = outgoing.address, body = body.text,
+                        html = body.messageHtml(), files = files)
+                    // A new key is unique to this profile. Retire the exact autosave
+                    // only after its replacement is durable, never a reopened draft.
+                    val version = when {
+                        wasSaved -> source.moveAutosave(target, old.key, revision, next.encode(""))
+                        saveCopy -> target.saveDraft(next.encode(""))
+                        else -> ""
+                    }
+                    Triple(next, version, hasFolder)
                 }
-                val next = old.copy(key = blank.key, from = outgoing.address, body = body.text,
-                    html = body.messageHtml(), files = files)
-                // A new key is unique to this profile. Retire the exact autosave
-                // only after its replacement is durable, never a reopened draft.
-                val version = when {
-                    wasSaved -> source.moveAutosave(target, old.key, revision, next.encode(""))
-                    saveCopy -> target.saveDraft(next.encode(""))
-                    else -> ""
-                }
-                Triple(next, version, hasFolder)
+                editorAccount = profile
+                editorBox = target
+                editorHasDrafts = hasFolder
+                bind(next, outgoing, version, signature.takeUnless { body === input })
+                movedAutosave = saveCopy
+                if (wasSaved) requestSync(oldID)
+                if (saveCopy) scheduleSync()
             }
-            editorAccount = profile
-            editorBox = target
-            editorHasDrafts = hasFolder
-            bind(next, outgoing, version, signature.takeUnless { body === input })
-            movedAutosave = saveCopy
-            if (wasSaved) requestSync(oldID)
-            if (saveCopy) scheduleSync()
         }
     }
 
@@ -374,6 +399,7 @@ internal class MailWriter(
     }
 
     private fun closeEditor() {
+        releaseParts()
         timer?.cancel()
         observer?.cancel()
         editorAccount = null

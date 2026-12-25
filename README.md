@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Email for Mac and Android. Manage multiple accounts, search downloaded mail offline and set up your phone with a QR code.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.2">Android 1.3.2</a> · <a href="LICENSE">MIT</a></p>
-<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/KotLetter-1.3.2-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.3">Android 1.3.3</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -12,7 +12,7 @@ KotLetter connects directly to your mail providers. Pick the folders you want to
 
 **Android 8.0 or later · ARM64 · English and Russian**
 
-[Download the 1.3.2 APK](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/KotLetter-1.3.2-arm64.apk) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/SHA256SUMS)
+[Download the 1.3.3 APK](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/SHA256SUMS)
 
 Open folders across accounts from the sidebar. Select multiple messages, swipe to move mail, follow a conversation or find more messages from the same sender. Choose a sending account, format your reply and preview attachments before you send.
 
@@ -24,7 +24,9 @@ Open folders across accounts from the sidebar. Select multiple messages, swipe t
 
 Open the APK on your phone and confirm installation. Choose **Add profile**, test IMAP and SMTP, then select your folders. If you already use KotLetter on a Mac, you can copy your setup instead.
 
-**Updating Android.** If you have the public 1.3.0 build, install the 1.3.2 APK over it once. Starting with 1.3.1, open **Settings → App updates → Check for updates**. You can also open App updates from the welcome screen before sign-in. When a new version appears, tap **Download update**. Once the file is verified, confirm installation in Android. The first time, Android may ask you to allow installs from KotLetter. Return to the app after granting permission. Reopen KotLetter after installation.
+**New in Android 1.3.3.** Unlocking KotLetter brings you back to profile setup. Your address and server settings stay in memory while the app process is alive. Re-enter the password to continue. If the app locks after you tap Apply during QR setup, check the result on the transfer screen. When you remove a draft attachment, KotLetter checks whether other messages still need the copy. If clearing sender logos fails, you can retry in Privacy settings.
+
+**Updating Android.** If you have the public 1.3.0 build, install the 1.3.3 APK over it once. Starting with 1.3.1, open **Settings → App updates → Check for updates**. You can also open App updates from the welcome screen before sign-in. When a new version appears, tap **Download update**. Once the file is verified, confirm installation in Android. The first time, Android may ask you to allow installs from KotLetter. Return to the app after granting permission. Reopen KotLetter after installation.
 
 **Protect your mail.** Open **Settings → Privacy → Lock KotLetter** to require your device screen lock or supported biometrics. Choose when to lock after leaving the app. While the feature is enabled, sync continues and notifications hide message details and quick actions. You can also block screenshots. Check the outgoing server before re-entering a password after an SMTP change. QR setup keeps stricter image and logo settings on your phone unless you explicitly allow broader access.
 

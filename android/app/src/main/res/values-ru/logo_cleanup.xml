@@ -1,0 +1,4 @@
+<resources>
+    <string name="logo_cleanup_failed">Не удалось очистить кеш логотипов. До завершения очистки логотипы скрыты, их загрузка приостановлена. KotLetter повторит попытку при следующем запуске.</string>
+    <string name="logo_cleanup_retry">Повторить очистку</string>
+</resources>

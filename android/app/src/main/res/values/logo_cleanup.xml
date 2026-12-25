@@ -1,0 +1,4 @@
+<resources>
+    <string name="logo_cleanup_failed">KotLetter could not clear the logo cache. Logos will stay hidden and downloads will be paused until cleanup succeeds. KotLetter will try again the next time you open the app.</string>
+    <string name="logo_cleanup_retry">Retry cleanup</string>
+</resources>

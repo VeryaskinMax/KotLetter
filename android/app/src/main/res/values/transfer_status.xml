@@ -1,0 +1,5 @@
+<resources>
+    <string name="transfer_scan_interrupted">The transfer screen closed. The code and passwords from this transfer were not saved. Existing profiles are unchanged. Show a new QR code on your computer and scan it again.</string>
+    <string name="transfer_setup_interrupted">Setup closed before saving. Pending profiles are still on this device. Continue setup and enter your passwords again.</string>
+    <string name="transfer_apply_warning">Your data was saved, but some settings could not be applied. Check privacy, notifications and the mail check interval.</string>
+</resources>

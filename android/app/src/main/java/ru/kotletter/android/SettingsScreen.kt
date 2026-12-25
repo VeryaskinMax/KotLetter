@@ -47,15 +47,16 @@ private enum class Section(val title: Int, val icon: Glyph) {
 @Composable
 internal fun SettingsHome(model: InboxModel, close: () -> Unit, signOut: (Account) -> Unit) {
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var ordering by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Account?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = model.profiles.firstOrNull { it.id == editingId }
     var sync by rememberSaveable { mutableStateOf(false) }
     when {
         section == Section.RULES -> { RulesScreen(model) { section = null }; return }
         adding -> { ProfileEditor(model, null) { adding = false }; return }
         ordering -> { ProfileOrderScreen(model) { ordering = false }; return }
-        editing != null -> { ProfileEditor(model, editing) { editing = null }; return }
+        editing != null -> { ProfileEditor(model, editing) { editingId = null }; return }
         sync -> { SyncDetails(model) { sync = false }; return }
     }
     fun back() {
@@ -104,7 +105,7 @@ internal fun SettingsHome(model: InboxModel, close: () -> Unit, signOut: (Accoun
                     Section.GENERAL -> GeneralPanel(model)
                     Section.UPDATES -> UpdatePanel(model.updates)
                     Section.RULES -> Unit // Full screen above, with its own editor and navigation.
-                    Section.PROFILE -> ProfilePanel(model, { adding = true }, { editing = it }, signOut,
+                    Section.PROFILE -> ProfilePanel(model, { adding = true }, { editingId = it.id }, signOut,
                         { ordering = true })
                     Section.PRIVACY -> PrivacyPanel()
                     Section.DIAGNOSTICS -> DiagnosticsPanel(model) { sync = true }

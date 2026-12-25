@@ -120,6 +120,16 @@ private val reads = Dispatchers.IO.limitedParallelism(1)
 
 class InboxModel(app: Application) : AndroidViewModel(app) {
     internal val updates = AppUpdates(app, viewModelScope)
+    internal val deviceSettings = DeviceSettings(app)
+    internal val transfer = ImportLifecycle(
+        viewModelScope, profileIO, BackgroundSync::beginImport, BackgroundSync::endConfiguration,
+        deviceSettings::reload, BackgroundSync::credentialsChanged,
+        notifications = { id, enabled ->
+            if (!enabled) MailNotifications.forget(app, id)
+            else if (!MailNotifications.enabled(app, id)) MailNotifications.subscribe(app, id)
+        },
+        updateInterval = { BackgroundSync.updateInterval(app) },
+    )
     private val appContext = app
     private var comparison: Job? = null
     private var flagRefresh: Job? = null
@@ -137,6 +147,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
 
     internal fun finishMacTransfer() {
         macTransferAction = null
+        transfer.reset()
         folderHistory = emptyList()
         resetMail()
         restore()
@@ -876,6 +887,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        writer.releaseParts()
         pendingCredentials = null
         cancelCheck()
     }

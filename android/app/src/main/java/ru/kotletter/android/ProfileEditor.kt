@@ -28,28 +28,37 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private class ProfileFields(val original: Account?, val details: ProfileDetails?) {
+private class ProfileFields(val original: Account?, val details: ProfileDetails?, input: ProfileInput?) {
     val id = original?.id ?: UUID.randomUUID().toString()
-    val address = TextFieldState(original?.address.orEmpty())
-    val name = TextFieldState(original?.name.orEmpty())
-    val signature = SignatureEditor(details?.outgoing)
-    val imapHost = TextFieldState(original?.host.orEmpty())
-    val imapPort = TextFieldState((original?.port ?: 993).toString())
-    val imapLogin = TextFieldState(original?.login.orEmpty())
+    val address = TextFieldState(input?.address ?: original?.address.orEmpty())
+    val name = TextFieldState(input?.name ?: original?.name.orEmpty())
+    val signature = if (input == null) SignatureEditor(details?.outgoing)
+        else SignatureEditor(SignatureText(input.signature, input.signatureStyles), false)
+    val imapHost = TextFieldState(input?.imapHost ?: original?.host.orEmpty())
+    val imapPort = TextFieldState(input?.imapPort ?: (original?.port ?: 993).toString())
+    val imapLogin = TextFieldState(input?.imapLogin ?: original?.login.orEmpty())
     val password = TextFieldState()
-    val smtpHost = TextFieldState(details?.outgoing?.host.orEmpty())
-    val smtpPort = TextFieldState((details?.outgoing?.port ?: 465).toString())
-    val smtpLogin = TextFieldState(details?.login.orEmpty())
+    val smtpHost = TextFieldState(input?.smtpHost ?: details?.outgoing?.host.orEmpty())
+    val smtpPort = TextFieldState(input?.smtpPort ?: (details?.outgoing?.port ?: 465).toString())
+    val smtpLogin = TextFieldState(input?.smtpLogin ?: details?.login.orEmpty())
     val smtpPassword = TextFieldState()
-    var manual by mutableStateOf(original?.let { account ->
+    var manual by mutableStateOf(input?.manual ?: original?.let { account ->
         MailService.from(account.provider).takeIf {
             details != null && it.matches(account, details.outgoing, details.login)
         } ?: MailService.CUSTOM
     })
-    var outgoingLater by mutableStateOf(details != null && !details.outgoing.ready)
-    var mirror by mutableStateOf(original?.mirrorFolders == true)
-    var shared by mutableStateOf(details?.shared ?: true)
-    var security by mutableStateOf(details?.outgoing?.security ?: "TLS")
+    var outgoingLater by mutableStateOf(input?.outgoingLater ?: (details != null && !details.outgoing.ready))
+    var mirror by mutableStateOf(input?.mirror ?: (original?.mirrorFolders == true))
+    var shared by mutableStateOf(input?.shared ?: details?.shared ?: true)
+    var security by mutableStateOf(input?.security ?: details?.outgoing?.security ?: "TLS")
+
+    fun snapshot() = ProfileInput(
+        address = address.text.toString(), name = name.text.toString(), manual = manual, mirror = mirror,
+        signature = signature.value.text, signatureStyles = signature.value.encoded,
+        imapHost = imapHost.text.toString(), imapPort = imapPort.text.toString(), imapLogin = imapLogin.text.toString(),
+        smtpHost = smtpHost.text.toString(), smtpPort = smtpPort.text.toString(), smtpLogin = smtpLogin.text.toString(),
+        security = security, shared = shared, outgoingLater = outgoingLater,
+    )
 
     val email get() = address.text.toString().trim()
     val service get() = manual ?: MailService.detect(email)
@@ -103,10 +112,16 @@ private class ProfileFields(val original: Account?, val details: ProfileDetails?
 @Composable
 internal fun ProfileEditor(model: InboxModel, account: Account?, close: () -> Unit) {
     if (account == null) {
-        ProfileForm(model, remember { ProfileFields(null, null) }, close)
+        val fields = rememberProfileInput(null, null, { ProfileFields(null, null, it) }, ProfileFields::snapshot)
+        ProfileForm(model, fields, close)
     } else {
         WithProfileDetails(account) { details ->
-            ProfileForm(model, remember(details) { ProfileFields(account, details) }, close)
+            key(account) {
+                val fields = rememberProfileInput(
+                    account, details, { ProfileFields(account, details, it) }, ProfileFields::snapshot,
+                )
+                ProfileForm(model, fields, close)
+            }
         }
     }
 }

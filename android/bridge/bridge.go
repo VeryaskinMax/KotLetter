@@ -123,6 +123,14 @@ func executeContext(ctx context.Context, root string, fields map[string]any, onL
 	output := commandOutput{onLine: onLine}
 	cmd := mailcore.ReadCommand(bytes.NewReader(payload))
 	clear(payload)
+	// Only commands that can publish MIME files or update attachment
+	// references participate. Reading the inbox must not trigger a GC scan.
+	switch fields["action"] {
+	case "sync", "syncDrafts", "syncDraftRetirements", "removeFolders", "send", "restore", "resolvePendingSent", "cleanDiscardedFiles":
+		box := &Mailbox{root: root}
+		box.startParts(false)
+		defer box.endParts(false)
+	}
 	if err := cmd.Execute(ctx, &output); err != nil {
 		return nil, err
 	}

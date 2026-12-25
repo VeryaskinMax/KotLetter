@@ -106,6 +106,7 @@ func (m *Mailbox) SendDraft(key, revision, host string, port int, login, passwor
 
 // SendWithSettings keeps the IMAP preflight credentials separate from SMTP.
 func (m *Mailbox) SendWithSettings(key, revision, host string, port int, login, password, security, imapHost string, imapPort int, imapLogin, imapPassword string) error {
+	defer m.cleanParts()
 	if (security != "TLS" && security != "STARTTLS") || !validConnection(host, port, login, password) || !validConnection(imapHost, imapPort, imapLogin, imapPassword) || !accountID.MatchString(filepath.Base(m.root)) {
 		return errors.New("invalid")
 	}
@@ -159,6 +160,9 @@ func (m *Mailbox) SendWithSettings(key, revision, host string, port int, login, 
 		return err
 	}
 	if err := checkSourceUID(ref, imapHost, imapPort, imapLogin, imapPassword); err != nil {
+		return err
+	}
+	if err := m.queueParts(d.Files); err != nil {
 		return err
 	}
 	fields := outgoingConnection(host, port, login, password, security)
@@ -278,6 +282,7 @@ func (m *Mailbox) CheckSubmission(token, host string, port int, login, password 
 // ResolveSubmission applies an explicit decision, never a retry. Keeping
 // the draft on rejection allows a later, separately approved send.
 func (m *Mailbox) ResolveSubmission(token string, sent bool) error {
+	defer m.cleanParts()
 	locks := m.draftLocks()
 	locks.lockBoth()
 	defer locks.unlockBoth()

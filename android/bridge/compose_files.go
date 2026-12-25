@@ -24,6 +24,7 @@ const (
 // Upload accepts chunks from the Android document picker, not file paths.
 // Only Finish makes a complete object available to the outgoing message.
 type Upload struct {
+	box        *Mailbox
 	mu         sync.Mutex
 	dir        *os.Root
 	file       *os.File
@@ -55,7 +56,7 @@ func (m *Mailbox) BeginUpload(name string) (*Upload, error) {
 		dir.Close()
 		return nil, errAttachment
 	}
-	return &Upload{dir: dir, file: f, temp: temp, digest: sha256.New(), name: displayFilename(name)}, nil
+	return &Upload{box: m, dir: dir, file: f, temp: temp, digest: sha256.New(), name: displayFilename(name)}, nil
 }
 
 // WriteChunk invalidates the upload on any failure instead of allowing a
@@ -97,7 +98,7 @@ func (u *Upload) Finish() ([]byte, error) {
 	// This is the same content-addressed namespace as received parts. Never
 	// overwrite an unrelated existing entry, even if it has the expected size.
 	if _, err := u.dir.Lstat(key); os.IsNotExist(err) {
-		if u.dir.Rename(u.temp, key) != nil {
+		if u.box.trackImport(key) != nil || u.dir.Rename(u.temp, key) != nil {
 			return nil, errAttachment
 		}
 		u.temp = ""
@@ -275,7 +276,7 @@ func (m *Mailbox) duplicatePart(token string, size int64) error {
 	if err == nil {
 		err = file.Sync()
 	}
-	if file.Close() != nil || err != nil || dir.Rename(name, key) != nil {
+	if file.Close() != nil || err != nil || m.trackImport(token) != nil || dir.Rename(name, key) != nil {
 		return errAttachment
 	}
 	return nil

@@ -98,4 +98,34 @@ fun main() {
     check(!split.canReplace(nowShared, null))
     check(nowShared.canReplace(split, SmtpApproval(first.id, nowShared.smtpTarget, "synthetic")))
     check(!original.canReplace(shared, null)) // adding SMTP to an IMAP-only profile
+
+    // Switch to a password manager before finishing a port number. The input
+    // is bound to one visit, even for first sign-in without an account ID.
+    val input = ProfileInput(
+        address = email, name = "Личный", manual = MailService.CUSTOM, mirror = true,
+        signature = "AB", signatureStyles = "\u0101\u0100",
+        imapHost = first.host, imapPort = "", imapLogin = "login",
+        smtpHost = "relay.example", smtpPort = "58", smtpLogin = "sender", security = "STARTTLS", shared = false,
+    )
+    val addition = InterruptedProfileForm("add", null, null, input)
+    val restored = checkNotNull(addition.restore("add", null, null))
+    check(restored.imapPort.isEmpty() && restored.smtpPort == "58" && !restored.shared)
+    check(restored.name == "Личный" && restored.signatureStyles == "\u0101\u0100" && restored.mirror)
+    check(addition.restore("new", null, null) == null)
+    check(addition.restore("add", first, null) == null)
+    val details = ProfileDetails(known, email, true)
+    val edit = InterruptedProfileForm("edit", first, details, input)
+    check(edit.restore("edit", first.copy(), ProfileDetails(known.copy(), email, true)) === input)
+    check(edit.restore("other", first, details) == null)
+    check(edit.restore("edit", first.copy(id = "other"), details) == null)
+    check(edit.restore("edit", first.copy(host = "new.example"), details) == null)
+    check(edit.restore("edit", first, null) == null)
+    check(edit.restore("edit", first, ProfileDetails(known.copy(port = 587), email, true)) == null)
+    check(edit.restore("edit", first, ProfileDetails(known, "other", true)) == null)
+    check(edit.restore("edit", first, ProfileDetails(known, email, false)) == null)
+    check(!java.io.Serializable::class.java.isAssignableFrom(ProfileInput::class.java))
+    check(ProfileInput::class.java.declaredFields.map { it.name }.toSet() == setOf(
+        "address", "smtpHost", "smtpPort", "signature", "signatureStyles", "name", "manual", "mirror",
+        "imapHost", "imapPort", "imapLogin", "smtpLogin", "security", "shared", "outgoingLater",
+    ))
 }

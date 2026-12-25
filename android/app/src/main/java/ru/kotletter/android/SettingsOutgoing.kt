@@ -1,12 +1,14 @@
 package ru.kotletter.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,16 +17,42 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import bridge.Bridge
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// The form needs only server metadata. Keep passwords out of Compose and
-// read the live record again when verifying or persisting a profile.
-internal class ProfileDetails(val outgoing: Outgoing, val login: String, val shared: Boolean) {
-    val target = SmtpTarget(outgoing, login, shared)
+internal class ProfileFormMemory : ViewModel() {
+    var interrupted: InterruptedProfileForm? = null
+}
+
+// The activity's saved state gets an opaque form ID only. The allowlisted
+// draft survives a lock in RAM, never process death or a fresh visit.
+@Composable
+internal fun <T> rememberProfileInput(
+    account: Account?, details: ProfileDetails?,
+    create: (ProfileInput?) -> T, snapshot: (T) -> ProfileInput,
+    baseline: () -> ProfileDetails? = { details },
+): T {
+    val activity = LocalActivity.current as MainActivity
+    val memory = remember(activity) { ViewModelProvider(activity)[ProfileFormMemory::class.java] }
+    val session = rememberSaveable { UUID.randomUUID().toString() }
+    val fields = remember(session, account, details) {
+        create(memory.interrupted?.restore(session, account, details))
+    }
+    DisposableEffect(activity, fields) {
+        memory.interrupted = null
+        onDispose {
+            if (activity.appLock.locked || activity.isChangingConfigurations) {
+                memory.interrupted = InterruptedProfileForm(session, account, baseline(), snapshot(fields))
+            }
+        }
+    }
+    return fields
 }
 
 @Composable
@@ -85,8 +113,21 @@ internal fun OutgoingSettings(account: Account, close: () -> Unit) {
             Action(Glyph.Back, R.string.back, onClick = close)
             Label(stringResource(R.string.settings_outgoing), 20, weight = FontWeight.Bold, lines = 2)
         }
-        WithProfileDetails(account) { current -> OutgoingForm(account, current) }
+        WithProfileDetails(account) { current -> key(account) { OutgoingForm(account, current) } }
     }
+}
+
+private class OutgoingFields(initial: Outgoing, input: ProfileInput?) {
+    val address = TextFieldState(input?.address ?: initial.address)
+    val host = TextFieldState(input?.smtpHost ?: initial.host)
+    val port = TextFieldState(input?.smtpPort ?: initial.port.toString())
+    val signature = if (input == null) SignatureEditor(initial)
+        else SignatureEditor(SignatureText(input.signature, input.signatureStyles), false)
+
+    fun snapshot() = ProfileInput(
+        address.text.toString(), host.text.toString(), port.text.toString(),
+        signature.value.text, signature.value.encoded,
+    )
 }
 
 @Composable
@@ -97,13 +138,15 @@ private fun OutgoingForm(account: Account, details: ProfileDetails) {
     val app = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    // TextFieldState via remember rather than rememberSaveable keeps the
-    // address and signature out of Android's saved-instance state.
-    val address = remember { TextFieldState(initial.address) }
-    val host = remember { TextFieldState(initial.host) }
-    val port = remember { TextFieldState(initial.port.toString()) }
-    val signature = remember { SignatureEditor(initial) }
     var stored by remember { mutableStateOf(initial) }
+    val fields = rememberProfileInput(
+        account, details, { OutgoingFields(initial, it) }, OutgoingFields::snapshot,
+        baseline = { ProfileDetails(stored, login, shared) },
+    )
+    val address = fields.address
+    val host = fields.host
+    val port = fields.port
+    val signature = fields.signature
     var consent by remember { mutableStateOf<Outgoing?>(null) }
     var checking by remember { mutableStateOf(false) }
     var problem by remember { mutableIntStateOf(0) }

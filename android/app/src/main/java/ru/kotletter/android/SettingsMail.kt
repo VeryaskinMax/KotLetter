@@ -127,6 +127,34 @@ internal data class SmtpTarget(
         this(out.host.lowercase(), out.port, out.security, login, shared)
 }
 
+// The form needs only server metadata. Read credentials again from the store
+// when verifying or persisting, never from a form restored after unlocking.
+internal class ProfileDetails(val outgoing: Outgoing, val login: String, val shared: Boolean) {
+    val target = SmtpTarget(outgoing, login, shared)
+}
+
+// Explicit allowlist. Preserve partial input (including empty ports) without
+// retaining field undo histories, passwords, verification results or approvals.
+internal class ProfileInput(
+    val address: String, val smtpHost: String, val smtpPort: String,
+    val signature: String, val signatureStyles: String,
+    val name: String = "", val manual: MailService? = null, val mirror: Boolean = false,
+    val imapHost: String = "", val imapPort: String = "", val imapLogin: String = "",
+    val smtpLogin: String = "", val security: String = "TLS", val shared: Boolean = true,
+    val outgoingLater: Boolean = false,
+)
+
+internal class InterruptedProfileForm(
+    private val session: String, private val account: Account?, private val details: ProfileDetails?,
+    private val input: ProfileInput,
+) {
+    fun restore(session: String, account: Account?, details: ProfileDetails?): ProfileInput? =
+        input.takeIf {
+            session == this.session && account == this.account &&
+                details?.outgoing == this.details?.outgoing && details?.target == this.details?.target
+        }
+}
+
 // Constructed from an empty, non-saveable field on the confirmation screen.
 // Scope the approval to one specific profile, destination and typed password.
 internal class SmtpApproval(

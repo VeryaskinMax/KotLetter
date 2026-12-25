@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,11 @@ internal fun PrivacyPanel() {
             weight = FontWeight.Medium, lines = 4)
     }
     PrivacyHint(R.string.privacy_logos_explain)
+    if (SenderLogoCache.cleanupFailed) {
+        val app = LocalContext.current.applicationContext
+        Label(stringResource(R.string.logo_cleanup_failed), 14, color = Ink.error, lines = Int.MAX_VALUE)
+        PrimaryButton(stringResource(R.string.logo_cleanup_retry)) { SenderLogoCache.clear(app) }
+    }
     Divider()
     Label(stringResource(R.string.privacy_previous), 17, weight = FontWeight.SemiBold, lines = 3)
     PrivacyHint(R.string.privacy_once)

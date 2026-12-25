@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && !BuildConfig.DEMO) setRecentsScreenshotEnabled(false)
         enableEdgeToEdge()
         setContent {
-            SettingsTheme(window) {
+            SettingsTheme(window, model.deviceSettings) {
                 Box(Modifier.fillMaxSize().background(Ink.paper), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier.widthIn(max = 720.dp).fillMaxSize().windowInsetsPadding(
@@ -137,13 +137,22 @@ class MainActivity : ComponentActivity() {
                         )
                     ) {
                         val settings = LocalSettings.current
-                        LaunchedEffect(model.screen) {
-                            if (!BuildConfig.DEMO && model.screen != Screen.STARTING) settings.reload()
+                        val locked = appLock.locked
+                        // A notification may already be waiting to open a message.
+                        // Gate the first frame after unlock on the current privacy
+                        // settings. An active transaction owns its own reload.
+                        var ready by remember(locked, model.screen == Screen.STARTING) { mutableStateOf(BuildConfig.DEMO) }
+                        LaunchedEffect(model.screen, locked) {
+                            if (!locked && !BuildConfig.DEMO && model.screen != Screen.STARTING) {
+                                if (model.transfer.status.value != ImportStatus.Saving) settings.reload()
+                                ready = true
+                            }
                         }
                         // Keep saved navigation and document launchers across a lock,
                         // but remove every mail UI (including separate windows).
                         val state = rememberSaveableStateHolder()
-                        if (appLock.locked) UnlockScreen(appLock)
+                        if (locked) UnlockScreen(appLock)
+                        else if (!ready) Notice(R.string.loading)
                         else state.SaveableStateProvider("mail") {
                             if (model.macTransferAction != null && !BuildConfig.DEMO) MacTransferScreen(model)
                             else when (model.screen) {

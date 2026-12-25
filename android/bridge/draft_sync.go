@@ -36,7 +36,7 @@ func (m *Mailbox) draftWork(owner string) (bool, error) {
 				if l.sent && l.sentDigest != d.Revision {
 					return m.archiveDraft(d.Key)
 				}
-				if os.Remove(path) != nil {
+				if m.queueParts(d.Files) != nil || os.Remove(path) != nil {
 					return errDraftStorage
 				}
 				return nil
@@ -79,6 +79,7 @@ func (m *Mailbox) draftWork(owner string) (bool, error) {
 // HasDraftWork does not connect to IMAP. A pending SMTP submission alone
 // must not cause an APPEND or change any existing server draft.
 func (m *Mailbox) HasDraftWork() bool {
+	defer m.cleanParts()
 	locks := m.draftLocks()
 	locks.upload.Lock()
 	defer locks.upload.Unlock()
@@ -91,6 +92,7 @@ func (m *Mailbox) HasDraftWork() bool {
 // SyncDrafts delegates UIDPLUS checks, APPEND recovery and selective expunge
 // to the same journal used by the desktop client. It never submits SMTP.
 func (m *Mailbox) SyncDrafts(host string, port int, login, password, from string) error {
+	defer m.cleanParts()
 	if !validConnection(host, port, login, password) || !bareAddress(from) {
 		return errors.New("invalid")
 	}
@@ -109,6 +111,9 @@ func (m *Mailbox) SyncDrafts(host string, port int, login, password, from string
 		work, err = m.draftWork(from)
 	}
 	if err != nil || !work {
+		return err
+	}
+	if err := m.queueLinkedParts(); err != nil {
 		return err
 	}
 	fields := connection(host, port, login, password)
@@ -147,6 +152,9 @@ func (m *Mailbox) retireMergedDrafts(host string, port int, login, password stri
 	}
 	if len(keys) == 0 {
 		return errDraftMapping
+	}
+	if err := m.queueLinkedParts(); err != nil {
+		return err
 	}
 	fields := connection(host, port, login, password)
 	fields["action"], fields["paths"] = "syncDraftRetirements", keys

@@ -149,20 +149,78 @@ internal fun ImportLink(title: Int, action: () -> Unit) {
         .padding(vertical = 13.dp), color = Ink.link, lines = 3, weight = FontWeight.Medium)
 }
 
-private enum class Stage { LOADING, SCAN, CONNECT, CODE, RECEIVE, PREVIEW, DONE, ERROR }
-
-// Do not keep the verified credentials in the completion screen.
-private class ImportedProfile(row: VerifiedImport) {
-    val id = row.id
-    val address = row.item.account.address
-    val fresh = row.fresh
-    val ready = !row.source.paused && (fresh || row.mapping != null)
-}
+private enum class Stage { LOADING, SCAN, CONNECT, CODE, RECEIVE, PREVIEW, ERROR }
 
 @Composable
 internal fun MacTransferScreen(model: InboxModel) {
+    val status = model.transfer.status.collectAsState().value
+    if (status == ImportStatus.Idle) {
+        TransferSession(model)
+        return
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        FolderHeader(R.string.scanner_title, busy = status == ImportStatus.Saving) {
+            if (status is ImportStatus.Saved) model.finishMacTransfer()
+            else {
+                model.macTransferAction = null
+                model.transfer.reset()
+            }
+        }
+        Divider()
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            when (status) {
+                ImportStatus.Idle -> Unit
+                ImportStatus.Saving -> ImportNote(stringResource(R.string.mac_saving))
+                is ImportStatus.Saved -> TransferReceipt(model, status)
+                ImportStatus.Failed, is ImportStatus.Interrupted -> {
+                    val resume = model.macTransferAction == MacTransferAction.RESUME
+                    val message = when {
+                        status == ImportStatus.Failed -> R.string.mac_failed
+                        status is ImportStatus.Interrupted && status.expired -> R.string.import_preview_expired
+                        resume -> R.string.transfer_setup_interrupted
+                        else -> R.string.transfer_scan_interrupted
+                    }
+                    ImportNote(stringResource(message), status == ImportStatus.Failed)
+                    PrimaryButton(stringResource(if (resume) R.string.mac_continue else R.string.mac_another)) {
+                        model.transfer.reset()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferReceipt(model: InboxModel, status: ImportStatus.Saved) {
     val context = LocalContext.current.applicationContext
-    val settings = LocalSettings.current
+    Label(stringResource(R.string.mac_success), 22, weight = FontWeight.Bold, lines = 2)
+    if (status.warning) ImportNote(stringResource(R.string.transfer_apply_warning), true)
+    status.profiles.forEach { item ->
+        ImportNote(item.address + " · " + stringResource(
+            if (item.fresh) R.string.mac_added else R.string.mac_updated))
+    }
+    if (status.deferred.isNotEmpty()) WaitingProfiles(status.deferred)
+    val ready = status.profiles.filter { it.ready }
+    if (ready.isNotEmpty()) {
+        ImportNote(stringResource(R.string.mac_download_note))
+        val selected = remember { mutableStateListOf<String>().apply { addAll(ready.map { it.id }) } }
+        ready.forEach { row ->
+            ImportCheck(row.address, row.id in selected, true) {
+                if (it) selected.add(row.id) else selected.remove(row.id)
+            }
+        }
+        if (selected.isNotEmpty()) PrimaryButton(stringResource(R.string.mac_start)) {
+            selected.forEach { BackgroundSync.start(context, it, manual = true) }
+            model.finishMacTransfer()
+        }
+    }
+    ImportLink(R.string.mac_done, model::finishMacTransfer)
+}
+
+@Composable
+private fun TransferSession(model: InboxModel) {
+    val context = LocalContext.current.applicationContext
     var stage by remember { mutableStateOf(Stage.LOADING) }
     var pending by remember { mutableStateOf(emptyList<MacProfile>()) }
     var registry by remember { mutableStateOf(emptyList<ImportMatch>()) }
@@ -170,8 +228,6 @@ internal fun MacTransferScreen(model: InboxModel) {
     var scanned by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var data by remember { mutableStateOf<MacTransfer?>(null) }
-    var finished by remember { mutableStateOf(emptyList<ImportedProfile>()) }
-    var deferred by remember { mutableStateOf(emptyList<String>()) }
     var failed by remember { mutableIntStateOf(R.string.mac_invalid) }
     val store = remember(context) { AccountStore(context) }
     val fixture = BuildConfig.DEBUG && BuildConfig.TRANSFER_FIXTURE
@@ -182,13 +238,21 @@ internal fun MacTransferScreen(model: InboxModel) {
         code = ""
     }
     fun close() {
+        if (model.transfer.status.value != ImportStatus.Idle) return
         cancel()
         model.macTransferAction = null
     }
-    DisposableEffect(Unit) { onDispose { cancel() } }
-    androidx.activity.compose.BackHandler(enabled = stage != Stage.PREVIEW) {
-        if (stage == Stage.DONE) model.finishMacTransfer() else close()
+    DisposableEffect(Unit) {
+        onDispose {
+            // A lock or recreation removes the whole session. Keep an explanation
+            // for the next screen, never the exchange or an uncommitted preview.
+            if (model.macTransferAction != null && (scanned.isNotEmpty() || pairing != null ||
+                stage == Stage.CONNECT || stage == Stage.PREVIEW)) model.transfer.interrupt()
+            cancel()
+            data = null
+        }
     }
+    androidx.activity.compose.BackHandler(enabled = stage != Stage.PREVIEW, onBack = ::close)
     LaunchedEffect(Unit) {
         try {
             withContext(profileIO) {
@@ -203,6 +267,7 @@ internal fun MacTransferScreen(model: InboxModel) {
         catch (_: Exception) { failed = R.string.storage_failure; stage = Stage.ERROR }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (scanned.isEmpty() || stage != Stage.SCAN) return@rememberLauncherForActivityResult
         if (granted) stage = Stage.CONNECT
         else { scanned = ""; failed = R.string.mac_permission; stage = Stage.ERROR }
     }
@@ -259,25 +324,12 @@ internal fun MacTransferScreen(model: InboxModel) {
     if (stage == Stage.PREVIEW) {
         MacPreview(checkNotNull(data), registry, pending, pairing, ::cancel, ::close, expire = {
             cancel()
-            data = null
-            failed = R.string.import_preview_expired
-            stage = Stage.ERROR
-        }) { items, left ->
-            finished = items.map(::ImportedProfile)
-            deferred = left
-            data = null
-            pending = emptyList()
-            registry = emptyList()
-            settings.reload()
-            runCatching { BackgroundSync.updateInterval(context) }
-            stage = Stage.DONE
-        }
+            model.transfer.interrupt(expired = true)
+        }, lifecycle = model.transfer)
         return
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        FolderHeader(R.string.scanner_title) {
-            if (stage == Stage.DONE) model.finishMacTransfer() else close()
-        }
+        FolderHeader(R.string.scanner_title, back = ::close)
         Divider()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -297,29 +349,6 @@ internal fun MacTransferScreen(model: InboxModel) {
                     if (failed != R.string.storage_failure) {
                         PrimaryButton(stringResource(R.string.mac_another)) { stage = Stage.SCAN }
                     }
-                }
-                Stage.DONE -> {
-                    Label(stringResource(R.string.mac_success), 22, weight = FontWeight.Bold, lines = 2)
-                    finished.forEach { item ->
-                        ImportNote(item.address + " · " + stringResource(
-                            if (item.fresh) R.string.mac_added else R.string.mac_updated))
-                    }
-                    if (deferred.isNotEmpty()) WaitingProfiles(deferred)
-                    val ready = finished.filter { it.ready }
-                    if (ready.isNotEmpty()) {
-                        ImportNote(stringResource(R.string.mac_download_note))
-                        val selected = remember { mutableStateListOf<String>().apply { addAll(ready.map { it.id }) } }
-                        ready.forEach { row ->
-                            ImportCheck(row.address, row.id in selected, true) {
-                                if (it) selected.add(row.id) else selected.remove(row.id)
-                            }
-                        }
-                        if (selected.isNotEmpty()) PrimaryButton(stringResource(R.string.mac_start)) {
-                            selected.forEach { BackgroundSync.start(context, it, manual = true) }
-                            model.finishMacTransfer()
-                        }
-                    }
-                    ImportLink(R.string.mac_done, model::finishMacTransfer)
                 }
                 else -> {
                     ImportNote(stringResource(when (stage) {

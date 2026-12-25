@@ -101,6 +101,7 @@ internal class DeviceSettings(context: Context) {
     private val app = context.applicationContext
     init {
         if (!imagePolicy.allowLogos(downloadLogos)) SenderLogoCache.clear(app)
+        else SenderLogoCache.resume(app)
     }
     var interval by mutableIntStateOf(syncIntervalMinutes(context))
         private set
@@ -112,15 +113,22 @@ internal class DeviceSettings(context: Context) {
         private set
 
     fun reload() {
+        // Read the policy before any unrelated preference. A malformed setting
+        // must not leave the old, more permissive policy in memory.
+        try {
+            imagePolicy = ImagePolicy.fromSetting(prefs.getString("mail_images", null))
+            downloadLogos = prefs.getBoolean("sender_logos", false)
+        } catch (_: ClassCastException) {
+            imagePolicy = ImagePolicy.NEVER
+            downloadLogos = false
+        }
+        if (!imagePolicy.allowLogos(downloadLogos)) SenderLogoCache.clear(app)
         language = app.savedLanguage()
         theme = AppTheme.entries.find { it.name == prefs.getString(THEME, null) } ?: AppTheme.SYSTEM
         accent = Accent.entries.find { it.name == prefs.getString("accent", null) } ?: Accent.BLUE
         scalePercent = prefs.getInt("scale", 100).takeIf { it in scales } ?: 100
-        imagePolicy = ImagePolicy.fromSetting(prefs.getString("mail_images", null))
-        downloadLogos = prefs.getBoolean("sender_logos", false)
         interval = syncIntervalMinutes(app)
         profileLimit = syncProfileLimit(app)
-        if (!imagePolicy.allowLogos(downloadLogos)) SenderLogoCache.clear(app)
     }
 
     fun chooseLanguage(value: AppLanguage) {
@@ -190,10 +198,8 @@ internal class DeviceSettings(context: Context) {
 internal val LocalSettings = staticCompositionLocalOf<DeviceSettings> { error("SettingsTheme required") }
 
 @Composable
-internal fun SettingsTheme(window: Window, content: @Composable () -> Unit) {
+internal fun SettingsTheme(window: Window, settings: DeviceSettings, content: @Composable () -> Unit) {
     val base = LocalContext.current
-    val app = base.applicationContext
-    val settings = remember(app) { DeviceSettings(app) }
     val dark = when (settings.theme) {
         AppTheme.SYSTEM -> isSystemInDarkTheme()
         AppTheme.LIGHT -> false

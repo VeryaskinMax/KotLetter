@@ -21,6 +21,7 @@ import (
 var draftsByRoot sync.Map // root -> *draftLocks
 
 type draftLocks struct {
+	parts     partActivity
 	operation sync.RWMutex // shared by SMTP and IMAP, exclusive for destructive operations
 	upload    sync.Mutex   // one IMAP draft worker per profile
 	files     sync.Mutex   // file snapshots and local autosaves
@@ -264,6 +265,7 @@ func writeDraft(path string, rec diskDraft) error {
 // SaveDraft compares the editor's base revision under the same lock as the
 // replacement, so a delayed save cannot overwrite a newer edit or deletion.
 func (m *Mailbox) SaveDraft(data []byte) (string, error) {
+	defer m.cleanParts()
 	var d mobileDraft
 	if json.Unmarshal(data, &d) != nil {
 		return "", errors.New("invalid")
@@ -300,6 +302,16 @@ func (m *Mailbox) saveDraftLocked(d mobileDraft) (string, error) {
 	}
 	path, err := m.draftPathForKey(d.Key)
 	if err != nil {
+		return "", err
+	}
+	var removed []draftPart
+	for _, part := range old.Files {
+		path, _ := m.draftPath(part.Token)
+		if _, keep := w.Filenames[path]; !keep {
+			removed = append(removed, part)
+		}
+	}
+	if err := m.queueParts(removed); err != nil {
 		return "", err
 	}
 	if err = writeDraft(path, diskDraft{w, d.Key, d.Files}); err != nil {
@@ -380,6 +392,7 @@ func (m *Mailbox) DeleteDrafts(data []byte) error {
 }
 
 func (m *Mailbox) deleteRevisions(selected map[string]string, requireDestination bool) error {
+	defer m.cleanParts()
 	locks := m.draftLocks()
 	locks.lockBoth()
 	defer locks.unlockBoth()
@@ -419,6 +432,13 @@ func (m *Mailbox) deleteDraft(keys ...string) error {
 		if err != nil {
 			return err
 		}
+		if d, err := m.loadDraft(key); err == nil {
+			if err := m.queueParts(d.Files); err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
 		paths[i] = path
 	}
 	if _, err := m.executeDraft(map[string]any{"action": "retireDrafts", "paths": keys}); err != nil {
@@ -442,6 +462,8 @@ func (m *Mailbox) MoveAutosave(target *Mailbox, key, revision string, data []byt
 		json.Unmarshal(data, &d) != nil || !accountID.MatchString(d.Key) || key == d.Key || d.Revision != "" {
 		return "", errors.New("invalid")
 	}
+	defer m.cleanParts()
+	defer target.cleanParts()
 	a, b := orderedDraftLocks(m, target)
 	a.lockBoth()
 	defer a.unlockBoth()
@@ -461,6 +483,9 @@ func (m *Mailbox) MoveAutosave(target *Mailbox, key, revision string, data []byt
 	}
 	if err := m.deleteRevisionsLocked(map[string]string{key: revision}, true); err != nil {
 		// This key was fresh, and no sync has observed it yet.
+		if target.queueParts(d.Files) != nil {
+			return "", errors.New("draft_copy")
+		}
 		if rollback := os.Remove(path); rollback != nil && !os.IsNotExist(rollback) {
 			return "", errors.New("draft_copy")
 		}

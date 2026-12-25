@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -105,12 +106,12 @@ internal fun PrimaryButton(title: String, enabled: Boolean, action: () -> Unit) 
 
 @Composable
 internal fun SignIn(model: InboxModel) {
-    var showUpdates by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
     if (showUpdates && model.updates.supported) {
         WelcomeUpdates(model.updates) { showUpdates = false }
         return
     }
-    var fullProfile by remember { mutableStateOf(false) }
+    var fullProfile by rememberSaveable { mutableStateOf(false) }
     if (model.mapping != null) {
         FolderMappingScreen(model)
         return

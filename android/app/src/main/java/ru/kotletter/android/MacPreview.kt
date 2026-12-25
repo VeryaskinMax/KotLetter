@@ -241,8 +241,8 @@ private fun PreviewTimeout(expire: () -> Unit) {
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> stop()
-                Lifecycle.Event.ON_START -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> stop()
+                Lifecycle.Event.ON_RESUME -> {
                     timer?.cancel()
                     timer = null
                     // Delay may be suspended during device sleep.
@@ -253,7 +253,7 @@ private fun PreviewTimeout(expire: () -> Unit) {
             }
         }
         lifecycle.addObserver(observer)
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stop()
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) stop()
         onDispose { timer?.cancel(); lifecycle.removeObserver(observer) }
     }
 }
@@ -262,7 +262,7 @@ private fun PreviewTimeout(expire: () -> Unit) {
 internal fun MacPreview(
     transfer: MacTransfer, registry: List<ImportMatch>, pending: List<MacProfile>,
     pairing: Pairing?, finishExchange: () -> Unit,
-    back: () -> Unit, expire: () -> Unit, complete: (List<VerifiedImport>, List<String>) -> Unit,
+    back: () -> Unit, expire: () -> Unit, lifecycle: ImportLifecycle,
 ) {
     val context = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
@@ -270,6 +270,7 @@ internal fun MacPreview(
     val rows = remember(transfer) { transfer.profiles.map { src ->
         ImportRow(src, registry.firstOrNull { it.account.sameMailbox(src.account) })
     } }
+    DisposableEffect(rows) { onDispose { rows.forEach { it.reset() } } }
     var saving by remember { mutableStateOf(false) }
     var expired by remember { mutableStateOf(false) }
     PreviewTimeout {
@@ -304,7 +305,8 @@ internal fun MacPreview(
     var checking by remember { mutableStateOf<ImportRow?>(null) }
     BackHandler { if (!saving) back() }
     var problem by remember { mutableIntStateOf(0) }
-    val enabled = checking == null && !saving
+    var awaitingPermission by remember { mutableStateOf(false) }
+    val enabled = checking == null && !saving && !awaitingPermission
     val items = rows.filter { it.selected }.mapNotNull { it.checked }
     val transfers by BackgroundSync.transfers.collectAsState()
     val busyProfile = items.firstOrNull { transfers[it.id]?.running == true }
@@ -315,16 +317,22 @@ internal fun MacPreview(
     } }
     var resumeSave by remember { mutableStateOf<Boolean?>(null) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        resumeSave = it
+        // Android can restore a launcher after the original preview was cleared.
+        // Only the screen where Apply was tapped may continue the save.
+        if (awaitingPermission) {
+            awaitingPermission = false
+            resumeSave = it
+        }
     }
     fun save(permission: Boolean? = null) {
-        if (!enabled || expired) return
+        if (!enabled || saving || awaitingPermission || expired || lifecycle.status.value != ImportStatus.Idle) return
         focus.clearFocus()
         val alerts = rows.filter { it.selected && it.checked != null }.associate {
-            checkNotNull(it.checked).id to notifications(it)
+            checkNotNull(it.checked).id to notifications(it).takeUnless { wanted -> wanted == true && permission == false }
         }
         if (permission == null && true in alerts.values &&
             Build.VERSION.SDK_INT >= 33 && !MailNotifications.allowed(context)) {
+            awaitingPermission = true
             request.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
@@ -334,31 +342,16 @@ internal fun MacPreview(
         problem = 0
         // Recheck on Main after the permission dialog. Reserve the entire
         // selection together, including edits that only change rules.
-        if (!BackgroundSync.beginImport(items.mapTo(mutableSetOf()) { it.id })) {
-            if (items.none { BackgroundSync.running(it.id) }) problem = R.string.mac_settings_busy
-            return
+        val settings = transfer.settings.takeIf { general }
+        val receipt = items.map { row ->
+            ImportedProfile(row.id, row.item.account.address, row.fresh,
+                !row.source.paused && (row.fresh || row.mapping != null))
         }
-        saving = true
-        // Enter the try block before yielding so cancellation cannot strand the lock.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                withContext(NonCancellable + profileIO) {
-                    AccountStore(context).importProfiles(items, transfer.settings.takeIf { general }, left, consent)
-                }
-                items.forEach { row ->
-                    BackgroundSync.credentialsChanged(row.id)
-                    val wanted = alerts[row.id] ?: return@forEach
-                    runCatching {
-                        if (!wanted) MailNotifications.forget(context, row.id)
-                        else if (permission != false && !MailNotifications.enabled(context, row.id)) {
-                            MailNotifications.subscribe(context, row.id)
-                        }
-                    }
-                }
-                complete(items, left.map { it.account.address })
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { problem = R.string.mac_failed }
-            finally { saving = false; BackgroundSync.endConfiguration() }
+        saving = lifecycle.save(receipt, left.map { it.account.address }, alerts) {
+            AccountStore(context).importProfiles(items, settings, left, consent)
+        }
+        if (!saving && items.none { BackgroundSync.running(it.id) }) {
+            problem = R.string.mac_settings_busy
         }
     }
     LaunchedEffect(resumeSave) {
