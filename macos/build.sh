@@ -24,6 +24,7 @@ if [ "$identity" != - ]; then
   fi
 fi
 (cd Transport && go build -buildvcs=false -mod=readonly -trimpath -o "$app/Contents/MacOS/kotletter-mail" .)
+(cd Transfer && go build -buildvcs=false -mod=readonly -trimpath -o "$app/Contents/MacOS/kotletter-transfer" ./cmd/kotletter-transfer)
 swiftc -O -whole-module-optimization -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-cache-path "$work/swift-cache" "$@" Sources/KotLetter/*.swift -o "$app/Contents/MacOS/KotLetter"
 if [ -n "${KOTLETTER_GOOGLE_CLIENT_ID:-}" ]; then
   plutil -insert KotLetterGoogleClientID -string "$KOTLETTER_GOOGLE_CLIENT_ID" "$app/Contents/Info.plist"

@@ -1,0 +1,6 @@
+<resources>
+    <string name="out_choose_sender">Choose sender</string>
+    <string name="out_sender_unavailable">Set up outgoing mail for this profile first. The sender has not changed.</string>
+    <string name="out_sender_copy">Could not finish switching senders. Check Drafts in both profiles before sending.</string>
+    <string name="out_profile_result">%1$s · %2$s</string>
+</resources>

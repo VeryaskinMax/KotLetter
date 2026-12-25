@@ -1,0 +1,35 @@
+package ru.kotletter.android
+
+fun main() {
+    check(SyncHistory.decode(null) == SyncHistory())
+    check(SyncHistory.decode("bad preferences") == SyncHistory())
+    val success = SyncHistory().completed(1000L, 20103L, 0, null)
+    check(SyncHistory.decode(success.encode()) == success)
+    check(success.received == 0)
+    val failed = success.completed(2000L, 10L, 42, CheckFailure.NETWORK)
+    check(failed == success.copy(failedAt = 2000L, failure = CheckFailure.NETWORK))
+    check(SyncHistory.decode(failed.encode()) == failed)
+    val retried = failed.completed(3000L, null, null, CheckFailure.AUTH)
+    check(retried == success.copy(failedAt = 3000L, failure = CheckFailure.AUTH))
+    check(retried.completed(4000L, 120000L, 2, null) == SyncHistory(4000L, 120000L, 2))
+    check(SyncHistory().completed(5L, -1L, -1, null) == SyncHistory(5L))
+    val noStats = SyncHistory().completed(100L, null, null, CheckFailure.OTHER)
+    check(SyncHistory.decode(noStats.encode()) == noStats)
+    check(noStats.succeededAt == 0L && noStats.received == null)
+    val old = SyncHistory.decode("""{"ok":1000,"ms":20103,"count":0}""")
+    check(old == success)
+    val full = old.completed(2000, 265000, 0, null, GmailCheck.parse("revision"))
+    check(full.lastFull == FullGmailCheck(2000, 265000, GmailCheck.REVISION))
+    val fast = SyncHistory.decode(full.encode()).completed(3000, 20000, 0, null, GmailCheck.parse("unchanged"))
+    check(fast.lastFull == full.lastFull && fast.elapsedMs == 20000L)
+    check(SyncHistory.decode(fast.encode()) == fast)
+    check(fast.completed(4000, 0, 0, CheckFailure.AUTH, GmailCheck.UNAVAILABLE).lastFull == full.lastFull)
+    check(fast.completed(5000, 70000, 1, null, GmailCheck.SERVER).lastFull == FullGmailCheck(5000, 70000, GmailCheck.SERVER))
+    check(fast.completed(6000, 1234, 0, null).lastFull == null)
+    check(GmailCheck.parse("server text") == null)
+    for (bad in listOf("server text", "UNCHANGED")) {
+        val decoded = SyncHistory.decode(full.encode().replace("REVISION", bad))
+        check(decoded == full.copy(lastFull = null))
+        check(!decoded.encode().contains(bad))
+    }
+}

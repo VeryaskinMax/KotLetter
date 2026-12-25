@@ -26,6 +26,27 @@ private struct SettingsSheetResize: NSViewRepresentable {
   func updateNSView(_ view: Anchor, context: Context) {}
 }
 
+extension MailModel {
+  // A reservation also covers folder edits, draft uploads and trash cleanup.
+  // The last sync result in statuses can outlive the worker that produced it.
+  func settingsActivity(_ id: UUID) -> String? {
+    guard busy.contains(id) else { return nil }
+    if syncWorkers[id] != nil { return L("profileSyncing") }
+    if let purge = purgeProgress[id], purge.Stage != .waiting { return purge.title }
+    return L("profileBusy")
+  }
+}
+
+private struct ProfileActivityLabel: View {
+  let text: String
+  var body: some View {
+    HStack(spacing: 6) {
+      ProgressView().controlSize(.mini).accessibilityHidden(true)
+      Text(text).font(.callout).foregroundStyle(.secondary)
+    }
+  }
+}
+
 struct SettingsPanel: View {
   @EnvironmentObject var m: MailModel
   @ViewState var editing: Profile?
@@ -35,7 +56,7 @@ struct SettingsPanel: View {
   @ViewState var deleting: Profile?
   @ViewState var secret = Credentials()
   @ViewState var issue = ""
-  private var tabs: [String] { [L("general"), L("mailProfiles"), L("privacy"), L("diagnostics")] }
+  private var tabs: [String] { [L("general"), L("mailProfiles"), L("privacy"), L("diagnostics"), L("transferToAndroid")] }
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
@@ -73,6 +94,8 @@ struct SettingsPanel: View {
         PrivacyPanel()
       } else if m.settingsTab == 3 {
         DiagnosticsPanel()
+      } else if m.settingsTab == 4 {
+        AndroidTransferPanel()
       } else if let p = editing {
         ProfileEditor(
           profile: p, credentials: secret, replacingMissing: replacingMissing,
@@ -122,6 +145,7 @@ struct SettingsPanel: View {
               }
             }
             ForEach(m.prefs.profiles) { p in
+              let activity = m.settingsActivity(p.id)
               HStack(spacing: 10) {
                 ServiceIcon(provider: p.provider ?? MailProvider.detect(p.address)).frame(width: 34, height: 34)
                   .background(
@@ -130,6 +154,10 @@ struct SettingsPanel: View {
                   Text(p.displayName).bold().help(p.address)
                   if p.displayName != p.address {
                     Text(p.address).font(.caption).foregroundStyle(MailStyle.muted)
+                  }
+                  if let activity {
+                    ProfileActivityLabel(text: activity)
+                      .accessibilityIdentifier("settings-activity-" + p.id.uuidString)
                   }
                 }
                 Spacer()
@@ -149,12 +177,12 @@ struct SettingsPanel: View {
                   Image(systemName: "trash").foregroundStyle(.red).padding(5)
                 }
                 .help(L("deleteProfile")).accessibilityLabel(L("deleteProfile"))
+                .disabled(activity != nil)
               }.buttonStyle(MailButtonStyle()).padding(10)
                 .overlay(
                   RoundedRectangle(cornerRadius: 8).strokeBorder(MailStyle.line).allowsHitTesting(
                     false)
                 )
-                .disabled(m.busy.contains(p.id))
             }
           }
         }
@@ -188,7 +216,7 @@ struct SettingsPanel: View {
       Button(L("cancel"), role: .cancel) {}
       Button(L("delete"), role: .destructive) {
         do { try m.delete(p) } catch { issue = error.localizedDescription }
-      }.keyboardShortcut(DialogKey.delete.shortcut)
+      }.keyboardShortcut(DialogKey.delete.shortcut).disabled(m.busy.contains(p.id))
     } message: { p in
       Text(p.address + L("deleteLabel") + DialogKey.delete.label)
     }
@@ -275,6 +303,13 @@ struct GeneralPanel: View {
   @ViewState private var automaticUpdates = true
   @ViewState var size = 100
   @ViewState private var relatedSize = ""
+  @ViewState private var trashDays = "0"
+  @ViewState private var spamDays = "0"
+  private func period(_ raw: String) -> Int? {
+    guard let days = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+          (0...3650).contains(days) else { return nil }
+    return days
+  }
   private var batchSize: Int? {
     guard let n = Int(relatedSize.trimmingCharacters(in: .whitespacesAndNewlines)), n > 0 else { return nil }
     return n
@@ -289,6 +324,7 @@ struct GeneralPanel: View {
   private var hasUnsavedChanges: Bool {
     let p = m.prefs
     return interval != p.checkInterval || instantMail != p.instantMail || size != p.size
+      || period(trashDays) != (p.cleanup?.trashDays ?? 0) || period(spamDays) != (p.cleanup?.spamDays ?? 0)
       || batchSize != p.relatedSize || accent != p.accent || side != p.sidebar
       || list != p.list || message != p.message || automaticUpdates != m.releases.automatic
       || language != AppLanguage.current
@@ -376,6 +412,21 @@ struct GeneralPanel: View {
               Text(L("enterAWholeNumberGreaterThan")).font(.caption).foregroundStyle(.red)
             }
           }
+          VStack(alignment: .leading, spacing: 6) {
+            Text(L("cleanupTitle")).font(.headline)
+            HStack {
+              Text(L("cleanupSpam"))
+              TextField("0", text: $spamDays).frame(width: 65).accessibilityLabel(L("cleanupSpam"))
+            }
+            HStack {
+              Text(L("cleanupTrash"))
+              TextField("0", text: $trashDays).frame(width: 65).accessibilityLabel(L("cleanupTrash"))
+            }
+            Text(L("cleanupHelp")).font(.caption).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)
+            if period(spamDays) == nil || period(trashDays) == nil {
+              Text(L("cleanupRange")).font(.caption).foregroundStyle(.red)
+            }
+          }
           VStack(alignment: .leading, spacing: 5) {
             Toggle(L("receiveNewMailImmediately"), isOn: $instantMail)
               .modifier(HandCursor()).accessibilityIdentifier("instant-mail")
@@ -417,7 +468,7 @@ struct GeneralPanel: View {
         Spacer()
         Button(L("cancel")) { m.sheet = nil }
         Button(L("save")) {
-          guard let batchSize else { return }
+          guard let batchSize, let trash = period(trashDays), let spam = period(spamDays) else { return }
           do {
             var prefs = m.prefs
             let intervalChanged = prefs.checkInterval != interval
@@ -428,6 +479,13 @@ struct GeneralPanel: View {
             prefs.instantMail = instantMail
             prefs.size = size
             prefs.relatedSize = batchSize
+            var policy = prefs.cleanup ?? CleanupPolicy()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            if policy.trashDays != trash { policy.trashSince = now }
+            if policy.spamDays != spam { policy.spamSince = now }
+            policy.trashDays = trash
+            policy.spamDays = spam
+            prefs.cleanup = trash == 0 && spam == 0 ? nil : policy
             prefs.accent = accent
             prefs.sidebar = side
             prefs.list = list
@@ -441,7 +499,7 @@ struct GeneralPanel: View {
             else if relatedSizeChanged { m.reloadRelated() }
             issue = L("settingsSaved")
           } catch { issue = error.localizedDescription }
-        }.buttonStyle(.borderedProminent).disabled(batchSize == nil)
+        }.buttonStyle(.borderedProminent).disabled(batchSize == nil || period(trashDays) == nil || period(spamDays) == nil)
           .modifier(HandCursor()).accessibilityIdentifier("save-general").dialogKey()
       }
     }.onAppear {
@@ -451,6 +509,8 @@ struct GeneralPanel: View {
       instantMail = p.instantMail
       size = p.size
       relatedSize = String(p.relatedSize)
+      trashDays = String(p.cleanup?.trashDays ?? 0)
+      spamDays = String(p.cleanup?.spamDays ?? 0)
       accent = p.accent
       side = p.sidebar
       list = p.list
@@ -549,6 +609,7 @@ struct ProfileEditor: View {
   @ViewState private var connecting = false
   @FocusState private var editingSignature: Bool
   private var isNew: Bool { !m.prefs.profiles.contains { $0.id == profile.id } }
+  private var busy: Bool { m.busy.contains(profile.id) }
   private var showsSave: Bool { checkedOK || profile.configured || (!isNew && loadedMapping != nil) }
   private var saveKey: DialogKey? {
     guard !editingSignature else { return nil }
@@ -627,7 +688,7 @@ struct ProfileEditor: View {
             }
             if !isNew {
               Button(L("refreshFromServer")) { Task { await loadFolderList(refresh: true) } }
-                .buttonStyle(MailButtonStyle()).disabled(loadingFolders)
+                .buttonStyle(MailButtonStyle()).disabled(loadingFolders || busy)
             }
           }.id("mapping-top")
         }
@@ -724,6 +785,12 @@ struct ProfileEditor: View {
       }
       }
       Divider()
+      if !saving && !loadingFolders, let activity = m.settingsActivity(profile.id) {
+        HStack(spacing: 8) {
+          ProfileActivityLabel(text: activity)
+          Text(L("profileSaveWhenIdle")).font(.callout).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.top, 8)
+      }
       if checking || !imapResult.isEmpty || !smtpResult.isEmpty {
         VStack(alignment: .leading, spacing: 5) {
           Text(checking ? L("checkingConnection") : (checkedOK ? L("connectionVerified") : L("connectionCheckFailed"))).font(.headline)
@@ -746,7 +813,7 @@ struct ProfileEditor: View {
         Spacer()
         if showsSave {
           Button(L("saveProfile")) {
-            guard !saving else { return }
+            guard !saving, !busy else { return }
             saving = true
             Task {
               defer { saving = false }
@@ -769,8 +836,8 @@ struct ProfileEditor: View {
               } catch { issue = error.localizedDescription }
             }
           }.accessibilityIdentifier("confirm-folders").buttonStyle(ProfileActionStyle(primary: true))
-            .disabled(!valid || loadingFolders || mapping.contains { $0.Selected && $0.Local.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
-            .dialogKey(saveKey)
+            .disabled(busy || !valid || loadingFolders || mapping.contains { $0.Selected && $0.Local.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            .dialogKey(busy ? nil : saveKey)
         }
         if !checkedOK {
           Button(L("checkConnection")) { check() }.buttonStyle(ProfileActionStyle(primary: true)).disabled(!valid)
@@ -790,6 +857,9 @@ struct ProfileEditor: View {
       }
   }
   private func refreshCounts() async {
+    // Keep the local counts while a sync owns this profile. Opening settings
+    // must not add a second IMAP sweep of the same folders.
+    guard !busy else { return }
     guard profile.awaitingRecoveryResume != true || countsRequested else { return }
     countsRequested = false
     let list = mapping.filter(\.Selectable)
@@ -829,7 +899,7 @@ struct ProfileEditor: View {
     }
   }
   private func loadFolderList(refresh: Bool) async {
-    guard !loadingFolders else { return }
+    guard !loadingFolders, !refresh || !busy else { return }
     loadingFolders = true
     defer { loadingFolders = false }
     do {
@@ -840,7 +910,7 @@ struct ProfileEditor: View {
         let settings = try await m.call(m.request("folderSettings", profile), FolderSettings.self)
         list = settings.folders
         counts.values = settings.counts
-        if list.isEmpty && mappingOnOpen && !profile.configured && profile.awaitingRecoveryResume != true {
+        if list.isEmpty && mappingOnOpen && !busy && !profile.configured && profile.awaitingRecoveryResume != true {
           list = try await m.discoverFolders(profile)
         }
       }

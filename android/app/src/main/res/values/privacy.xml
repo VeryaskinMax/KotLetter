@@ -1,0 +1,14 @@
+<resources>
+    <string name="privacy_images">Images in messages</string>
+    <string name="privacy_always">Always load images</string>
+    <string name="privacy_ask">Load on request</string>
+    <string name="privacy_never">Never load images</string>
+    <string name="privacy_explain">Loading a remote image may tell the sender that you opened the message. Inline images and attachments are always available.</string>
+    <string name="privacy_logos">Download sender logos from the internet</string>
+    <string name="privacy_logos_explain">Sender domains may see your IP address and the time of the request. Saved logos are available offline. Turning off logos or choosing “Never load images” clears the cache.</string>
+    <string name="privacy_previous">Previous sender permissions</string>
+    <string name="privacy_once">With “Load on request”, you decide for each message. Permission expires when you close the message.</string>
+    <string name="privacy_no_previous">No previous permissions on this device.</string>
+    <string name="privacy_show">Show images</string>
+    <string name="privacy_unavailable">Some remote images are unavailable.</string>
+</resources>

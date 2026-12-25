@@ -61,6 +61,7 @@ struct MailRowsTable<Row: View>: NSViewRepresentable {
   let target: Int64?
   let extend: () -> Void
   let scrollbarChanged: (CGFloat) -> Void
+  let visibleStart: (Int) -> Void
   @ViewBuilder let content: (Letter, Bool, Letter?) -> Row
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -180,6 +181,8 @@ struct MailRowsTable<Row: View>: NSViewRepresentable {
     @objc func didScroll(_ note: Notification) {
       guard let clip = note.object as? NSClipView, let table = clip.documentView as? NSTableView else { return }
       let viewport = clip.documentVisibleRect
+      let index = table.rows(in: viewport).location
+      if positions.indices.contains(index) { list.visibleStart(positions[index].parent) }
       let forward = viewport.minY > priorOffset
       priorOffset = viewport.minY
       guard table.bounds.maxY - viewport.maxY <= min(600, viewport.height * 0.75) else {

@@ -1,4 +1,4 @@
-// Isolated bridge from Transport/ui_test.go. No real mail or credentials.
+// Isolated bridge from Transport/mailcore/ui_test.go. No real mail or credentials.
 #if UI_TEST_HOST
 import Foundation
 
@@ -146,6 +146,52 @@ import Foundation
     m.compose(mailing: true)
     precondition(!m.canChooseSender)
     print("PASS draft ownership, delayed autosave, attachment, edited signature, reopened draft, Sent isolation and default sender")
+
+    var live = Profile()
+    live.address = "parallel@example.test"
+    live.imap.host = "parallel.example.test"
+    live.smtp.host = live.imap.host
+    live.configured = true
+    live.syncPaused = false
+    let concurrent = model()
+    try concurrent.replace(live)
+    concurrent.selected = live.id
+    func marker(_ name: String) -> URL { root.appendingPathComponent(live.id.uuidString + "-" + name) }
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: marker(name).path) }
+    func waitFor(_ reason: String, _ done: () -> Bool) async throws {
+      let end = ContinuousClock.now + .seconds(10)
+      while !done() {
+        guard ContinuousClock.now < end else { throw Failure(reason) }
+        try await Task.sleep(for: .milliseconds(25))
+      }
+    }
+    func checkSentCopy() async throws {
+      var query = concurrent.request("list", live)
+      query.folder = "Отправленные"
+      query.group = false
+      let page = try await concurrent.call(query, MailPage.self)
+      precondition(page.total == 1 && page.items.first?.Subject == "Parallel send")
+    }
+    concurrent.sync(live)
+    try await waitFor("Test sync failed to acquire the profile lock") { exists("held") }
+    guard let worker = concurrent.syncWorkers[live.id] else { throw Failure("Missing active sync worker") }
+    concurrent.compose()
+    concurrent.draft = Draft(from: live.address, to: "accepted@example.test", subject: "Parallel send",
+      body: "Test", paths: [attachment.path])
+    try concurrent.persistDraft()
+    let liveKey = concurrent.draftKey
+    try await concurrent.submitSavedDraft(concurrent.draft, key: liveKey, profile: live)
+    precondition(!concurrent.composing && concurrent.sendingDrafts.isEmpty)
+    precondition(!FileManager.default.fileExists(atPath: concurrent.draftURL(live, liveKey).path))
+    try await checkSentCopy()
+    guard concurrent.busy.contains(live.id), concurrent.syncWorkers[live.id] === worker,
+      exists("smtp"), !exists("filed") else { throw Failure("SMTP waited for the IMAP refresh") }
+    try Data().write(to: marker("release"))
+    try await waitFor("Sent copy was not filed after the refresh") {
+      exists("filed") && !concurrent.busy.contains(live.id)
+    }
+    try await checkSentCopy()
+    print("PASS one SMTP submission with attachment during locked sync and one deferred Sent copy")
   }
 }
 #endif

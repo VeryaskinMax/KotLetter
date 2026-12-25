@@ -1,6 +1,14 @@
 # Data handling
 
-## Local storage
+## Android and QR setup
+
+The Android app stores downloaded mail and attachments in its private app storage. It uses Android Keystore to protect saved sign-in details. Removing the app deletes local data, including drafts that have not reached a mail server. Protect your phone with a screen lock. Check notification previews and avoid sharing screenshots that show account information.
+
+Scanning a short-lived QR code pairs your phone with your Mac on the local network. The QR code contains connection and pairing information. Keep it private. Check that the confirmation codes match on both screens before approving the encrypted transfer. Passwords require a separate selection and authorization on the Mac. The phone checks selected credentials directly with the indicated mail servers. Review those servers first. Mail databases and attachments stay on the Mac. Android fetches its own copies from your provider after you start sync.
+
+The camera is used to scan the code. You can also choose a local QR image. Treat saved QR images like other private account information.
+
+## Mac storage
 
 By default, KotLetter stores settings, local drafts and per-profile mail databases under `~/.config/kotletter/`. Mail and attachments can contain sensitive information. Protect the entire folder, exported files and backups. Keychain protects saved account credentials. It does not encrypt the SQLite databases.
 

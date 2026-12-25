@@ -1,0 +1,57 @@
+package ru.kotletter.android
+
+fun main() {
+    val profile = Outgoing("smtp.example.test", 465, "reader@example.test")
+    fun SignatureText.html() = profile.copy(signature = text, signatureStyles = encoded).signatureHtml()
+    val base = SignatureText("С уважением,\nИмя")
+    for (body in listOf("", "Привет!", "\n> Цитата", "a".repeat(5000), "🙂\n")) {
+        val text = body + "\n\n" + base.text
+        check(text.signatureGap(base.text) == body.length + 1)
+        check(text.signatureGap("") == null)
+        check((text + "!").signatureGap(base.text) == null)
+        check((text + "\n\n> Цитата").signatureGap(base.text) == null)
+        check((body + "\n" + base.text).trimStart().signatureGap(" ") == null)
+    }
+    check(("Привет\n" + base.text).signatureGap(base.text) == null)
+    check(signaturePaddingLines(500, 0, 0) == 0)
+    check(signaturePaddingLines(500, 140, 20) == 18)
+    check(signaturePaddingLines(179, 140, 20) == 1)
+    check(signaturePaddingLines(159, 140, 20) == 0)
+    check(signaturePaddingLines(139, 140, 20) == 0)
+    check(base.html().isEmpty())
+    val bold = base.format(13, 16, SIGNATURE_BOLD)
+    check(bold.html() == "С уважением,<br><strong>Имя</strong>")
+    check(bold.format(13, 16, SIGNATURE_BOLD).html() == "")
+    val styled = bold.format(0, 11, SIGNATURE_ITALIC).format(0, 11, SIGNATURE_COLOR, 64)
+        .format(0, 11, SIGNATURE_SIZE, 32).format(13, 16, SIGNATURE_UNDERLINE)
+        .format(13, 16, SIGNATURE_STRIKE)
+    check(styled.html() == "<span style=\"font-size:18px;color:#315FE8;\"><em>С уважением</em></span>,<br>" +
+        "<strong><u><s>Имя</s></u></strong>")
+    check(styled.format(0, 0, 255, 0).html().isEmpty())
+    check(profile.copy(signature = "unsafe", signatureStyles = "script").signatureHtml().isEmpty())
+    check(profile.copy(signature = "test", signatureStyles = "\u0101").signatureHtml().isEmpty())
+    val unsafe = SignatureText(" \n<script> & '\"\r\n<img src=x> \n").format(0, 0, SIGNATURE_BOLD)
+    check(unsafe.html() == "<strong>&lt;script&gt; &amp; &#39;&quot;<br>&lt;img src=x&gt;</strong>")
+    val smile = SignatureText("📨 Имя").format(0, 1, SIGNATURE_ITALIC)
+    check(smile.html() == "<em>📨</em> Имя")
+    check(smile.edit("📨 ваше Имя").html() == "<em>📨</em> ваше Имя")
+    check(bold.edit("С уважением,\nИмя и фамилия").html().endsWith("<strong>Имя и фамилия</strong>"))
+    val bullets = bold.list(0, 16, false)
+    check(bullets.text == "• С уважением,\n• Имя")
+    check(bullets.html() == "• С уважением,<br>• <strong>Имя</strong>")
+    val numbered = bullets.list(0, bullets.text.length, true)
+    check(numbered.text == "1. С уважением,\n2. Имя")
+    check(numbered.list(0, numbered.text.length, true).html() == bold.html())
+    check(SignatureText("a\nb").list(0, 2, true).text == "1. a\nb")
+    check(SignatureText("a\nb").list(2, 2, false).text == "a\n• b")
+    check(SignatureText("x".repeat(4096)).list(0, 0, false).text.length == 4096)
+    for (rich in listOf(styled, smile, bullets, numbered, SignatureText(" \n<img> & ' 😀 \n").format(0, 0, 15))) {
+        val html = rich.messageHtml()
+        check(messageText(rich.text, html)?.codes == rich.codes)
+        check(messageText("other", html) == null)
+        check(messageText(rich.text, html.replace("</div>", "<img></div>")) == null)
+    }
+    check(SignatureText("xx").edit("xxx", 1 to 1).messageHtml() == "<div>x<strong>x</strong>x</div>")
+    val long = SignatureText("a".repeat(5000)).list(0, 0, true, Int.MAX_VALUE)
+    check(long.text.startsWith("1. ") && long.text.length == 5003)
+}

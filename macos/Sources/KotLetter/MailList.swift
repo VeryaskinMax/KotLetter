@@ -33,11 +33,35 @@ struct MailList: View {
   @ViewState private var scrollbarWidth: CGFloat = 0
   private var pages: Int { max(1, (listedTotal + m.prefs.size - 1) / m.prefs.size) }
 
+  private func purgeBanner(_ state: PurgeProgress) -> some View {
+    HStack(spacing: 10) {
+      if state.Stage == .done {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+      } else {
+        ProgressView().controlSize(.small)
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        Text(state.title).font(.callout.weight(.medium))
+        Text(state.counts).monospacedDigit().font(.caption).foregroundStyle(MailStyle.muted)
+        if state.Stage == .deleting {
+          ProgressView(value: Double(state.Total - state.remaining), total: Double(max(1, state.Total)))
+            .progressViewStyle(.linear)
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+    }.padding(.horizontal, inset).padding(.vertical, 10)
+      .background(Color.accentColor.opacity(0.07))
+      .accessibilityElement(children: .combine).accessibilityIdentifier("trash-progress")
+  }
+
   var body: some View {
     let rows = m.rows
     VStack(alignment: .leading, spacing: 0) {
       folderHeader
       Divider()
+      if let state = m.purgeProgress[profile.id] ?? (m.lastPurge?.profile == profile.id ? m.lastPurge?.result : nil) {
+        purgeBanner(state)
+        Divider()
+      }
       if !m.searchWarning.isEmpty {
         Text(m.searchWarning).font(.caption).foregroundStyle(MailStyle.muted).padding(8)
       }
@@ -48,7 +72,8 @@ struct MailList: View {
       if !m.listLoading && m.pageStatus.isEmpty && !m.searchesProfile && m.folder != "Черновики" && !rows.isEmpty {
         MailRowsTable(rows: rows, expanded: expanded, appearance: .init(layout: layout, listFont: m.prefs.list,
             grouped: m.groupList, accent: m.prefs.accent, scheme: scheme, folder: m.folder, tag: m.tag),
-            opened: m.opened, checked: m.checked, target: m.scrollTarget, extend: m.extendList, scrollbarChanged: { scrollbarWidth = $0 }) { row, startsDay, child in
+            opened: m.opened, checked: m.checked, target: m.scrollTarget, extend: m.extendList,
+            scrollbarChanged: { scrollbarWidth = $0 }, visibleStart: m.visibleStart) { row, startsDay, child in
           displayEntry(row, startsDay: startsDay, child: child)
             .foregroundStyle(MailStyle.ink).environmentObject(m).mailControls(accent: m.prefs.accent)
             .environment(\.colorScheme, scheme).environment(\.locale, locale)

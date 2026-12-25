@@ -1,0 +1,6 @@
+<resources>
+    <string name="out_choose_sender">Выберите отправителя</string>
+    <string name="out_sender_unavailable">Сначала настройте отправку для этого профиля. Отправитель не изменён.</string>
+    <string name="out_sender_copy">Не удалось завершить смену отправителя. Перед отправкой проверьте черновики в обоих профилях.</string>
+    <string name="out_profile_result">%1$s · %2$s</string>
+</resources>

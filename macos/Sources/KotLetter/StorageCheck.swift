@@ -8,6 +8,17 @@ struct StorageIssue: LocalizedError {
   var errorDescription: String? { message }
 }
 
+struct MailUsage {
+  let messages: Int?
+  let bytes: Int64?
+
+  static func total(_ rows: [MailUsage]) -> MailUsage {
+    let counts = rows.compactMap(\.messages), sizes = rows.compactMap(\.bytes)
+    return MailUsage(messages: counts.count == rows.count ? counts.reduce(0, +) : nil,
+                     bytes: sizes.count == rows.count ? sizes.reduce(0, +) : nil)
+  }
+}
+
 extension Locations {
   var backups: URL { settings.appendingPathComponent("backups", isDirectory: true) }
 
@@ -65,8 +76,39 @@ extension Locations {
   }
 
   private static func inspectDatabase(_ file: URL, full: Bool) throws {
+    try readDatabase(file) { scalar in
+      guard try scalar("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('messages','folders')") == "2",
+            try !full || scalar("PRAGMA quick_check(1)") == "ok"
+      else { throw Failure(L("theMailDatabaseIsUnavailableOr")) }
+    }
+  }
+
+  // Reuse the read-only WAL handling without running an integrity check
+  // or opening the worker when the diagnostics tab is shown.
+  func mailUsage(_ ids: [UUID]) -> [MailUsage] {
+    let bound = try? boundAttachmentStoreID(readOnly: true)
+    let store = bound.flatMap { managedAttachmentStore(bound: $0) }
+    return ids.map { id in
+      let file = root.appendingPathComponent("mail").appendingPathComponent(id.uuidString + ".sqlite")
+      var bytes: Int64 = 0
+      for suffix in ["", "-wal", "-shm", "-journal"] {
+        var info = stat()
+        if lstat(file.path + suffix, &info) != 0 {
+          if !suffix.isEmpty && errno == ENOENT { continue }
+          return MailUsage(messages: nil, bytes: nil)
+        }
+        guard info.st_mode & S_IFMT == S_IFREG else { return MailUsage(messages: nil, bytes: nil) }
+        bytes += info.st_blocks * 512
+      }
+      let count = try? Self.readDatabase(file) { scalar in Int(try scalar("SELECT count(*) FROM messages")) }
+      let parts = try? store?.allocatedBytes(profile: id)
+      return MailUsage(messages: count, bytes: parts.map { bytes + $0 })
+    }
+  }
+
+  private static func readDatabase<T>(_ file: URL, _ read: ((String) throws -> String) throws -> T) throws -> T {
     do {
-      try inspectDatabase(at: file.path, flags: SQLITE_OPEN_READONLY, full: full)
+      return try readDatabase(at: file.path, flags: SQLITE_OPEN_READONLY, read)
     } catch is CannotOpen {
       guard let before = ClosedDatabase(file) else { throw CannotOpen() }
       let handle = try FileHandle(forReadingFrom: file)
@@ -74,13 +116,15 @@ extension Locations {
       // Both format bytes must explicitly specify WAL.
       guard let header = try handle.read(upToCount: 20), header.count == 20,
             header[18] == 2, header[19] == 2 else { throw CannotOpen() }
-      try inspectDatabase(at: file.absoluteString + "?immutable=1",
-        flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, full: full)
+      let result = try readDatabase(at: file.absoluteString + "?immutable=1",
+        flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, read)
       guard ClosedDatabase(file) == before else { throw CannotOpen() }
+      return result
     }
   }
 
-  private static func inspectDatabase(at path: String, flags: Int32, full: Bool) throws {
+  private static func readDatabase<T>(at path: String, flags: Int32,
+                                      _ read: ((String) throws -> String) throws -> T) throws -> T {
     let failure = Failure(L("theMailDatabaseIsUnavailableOr"))
     var database: OpaquePointer?
     defer { sqlite3_close(database) }
@@ -88,7 +132,7 @@ extension Locations {
     if opened == SQLITE_CANTOPEN { throw CannotOpen() }
     guard opened == SQLITE_OK else { throw failure }
     sqlite3_busy_timeout(database, 3000)
-    func expect(_ sql: String, _ result: String) throws {
+    func scalar(_ sql: String) throws -> String {
       var statement: OpaquePointer?
       defer { sqlite3_finalize(statement) }
       let prepared = sqlite3_prepare_v2(database, sql, -1, &statement, nil)
@@ -96,11 +140,10 @@ extension Locations {
       guard prepared == SQLITE_OK else { throw failure }
       let step = sqlite3_step(statement)
       if step == SQLITE_CANTOPEN { throw CannotOpen() }
-      guard step == SQLITE_ROW, let value = sqlite3_column_text(statement, 0),
-            String(cString: value) == result else { throw failure }
+      guard step == SQLITE_ROW, let value = sqlite3_column_text(statement, 0) else { throw failure }
+      return String(cString: value)
     }
-    try expect("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('messages','folders')", "2")
-    if full { try expect("PRAGMA quick_check(1)", "ok") }
+    return try read(scalar)
   }
 
   private func latestBackup() -> URL? {

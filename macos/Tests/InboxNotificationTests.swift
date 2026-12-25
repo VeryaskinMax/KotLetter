@@ -41,6 +41,44 @@ import AppKit
     print("PASS per-profile retry ladder, stable reset, handshake loss and permanent failures")
   }
 
+  static func checkYandexRecovery() {
+    var eof = SyncDiagnostic(stage: .idle, reason: .disconnected)
+    eof.command = .IDLE
+    eof.phase = .listening
+    eof.transport = .eof
+    eof.closure = .tcpEOF
+    var retry = IdleBackoff(host: "IMAP.Yandex.ru.")
+    var now = ContinuousClock.now
+    func disconnect(after seconds: Int, _ error: SyncDiagnostic) -> Int? {
+      retry.ready(at: now)
+      now += .seconds(seconds)
+      return retry.disconnected(error, at: now)
+    }
+    precondition(disconnect(after: 60, eof) == 0)
+    precondition(retry.disconnected(eof, at: now) == 2) // no new IDLE acknowledgement
+    precondition(retry.disconnected(eof, at: now) == 4)
+    precondition(disconnect(after: 30, eof) == 0)
+    precondition(disconnect(after: 15, eof) == 0)
+    precondition(disconnect(after: 20, eof) == 4)
+    precondition(disconnect(after: 20, eof) == 5)
+    precondition(disconnect(after: 30, eof) == 0)
+    precondition(disconnect(after: 14, eof) == 2)
+    var bye = eof
+    bye.status = .BYE
+    precondition(disconnect(after: 60, bye) == 1)
+    var graceful = eof
+    graceful.closure = .tlsNotify
+    precondition(disconnect(after: 60, graceful) == 1)
+    var renewal = eof
+    renewal.phase = .handshake
+    precondition(disconnect(after: 120, renewal) == 1)
+    for host in ["imap.gmail.com", "imap.beget.com", "imap.yandex.ru.example.org"] {
+      retry = IdleBackoff(host: host)
+      precondition(disconnect(after: 60, eof) == 1)
+    }
+    print("PASS Yandex established TCP EOF, bounded short sessions, failed retry, BYE and other hosts")
+  }
+
   static func wait(_ message: String, _ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(5)
     while !condition() {
@@ -49,15 +87,98 @@ import AppKit
     }
   }
 
+  static func checkFirstHandshake() async throws {
+    let streams = InboxNotifications(recoveryWindow: .milliseconds(150))
+    defer { streams.stopAll() }
+    var polls = [UUID](), arrivals = [UUID](), failed = [UUID]()
+    let now = ContinuousClock.now
+    func watch(_ host: String, _ next: UInt32, security: String = "TLS") -> UUID {
+      let id = UUID()
+      var r = Request(action: "watchInbox")
+      r.endpoint = Endpoint(host: host, port: 993, security: security)
+      r.secret = Secret(login: "anna", password: "fixture")
+      streams.afterFullCheck(id, request: r, cursor: InboxCursor(Valid: 1, Next: next, Count: 0),
+        report: { event, _ in if event == .idleFailed { failed.append(id) } },
+        changed: { arrivals.append(id) })
+      return id
+    }
+    func tick(_ id: UUID, _ seconds: Int) -> InboxNotifications.Poll {
+      streams.poll(id, now: now + .seconds(seconds)) { polls.append(id) }
+    }
+    let gmail = watch("imap.gmail.com", 1)
+    let arrived = watch("IMAP.Googlemail.com.", 2)
+    let down = watch("imap.gmail.com", 3)
+    let dropped = watch("imap.gmail.com", 4)
+    let stopped = watch("imap.gmail.com", 2)
+    let fast = watch("instant.example.test", 1)
+    for id in [gmail, arrived, down, stopped] {
+      precondition(tick(id, 10) == .deferred && tick(id, 31) == .skip)
+    }
+    streams.stop(stopped)
+    for id in [watch("imap.gmail.com", 1, security: "STARTTLS"), watch("imap.gmail.com.example.test", 1),
+               watch("imap.yandex.ru", 1), watch("imap.beget.com", 1)] {
+      precondition(tick(id, 6) == .inbox)
+      streams.stop(id)
+    }
+    precondition(tick(fast, 6) == .inbox)
+    let slow = watch("imap.gmail.com", 1)
+    precondition(tick(slow, 34) == .deferred && tick(slow, 36) == .inbox)
+    streams.stop(slow)
+    try await wait("fast profile ready") { streams.listening.contains(fast) }
+    precondition(tick(fast, 10) == .skip)
+    streams.stop(fast)
+    try await wait("IDLE ok, delivery, failed handshake and early drop") {
+      streams.listening == [gmail, arrived] && arrivals == [arrived] &&
+        failed.contains(down) && failed.contains(dropped) && polls == [down]
+    }
+    precondition(tick(down, 10) == .inbox && tick(dropped, 10) == .inbox)
+    precondition(tick(gmail, 301) == .full && tick(arrived, 301) == .full)
+    print("PASS Gmail TLS first IDLE, independent fallback, arrival, cancellation, failure and deadline")
+  }
+
+  static func checkVisiblePage() throws {
+    let profile = UUID()
+    let rows = try (1...160).map { i -> Letter in
+      let data = Data(#"{"ID":\#(i),"Sender":"","Address":"","Subject":"","To":"","CC":"","MessageID":"","Body":"","Date":0,"Count":1,"Seen":false}"#.utf8)
+      return try JSONDecoder().decode(Letter.self, from: data)
+    }
+    var grouped = rows
+    grouped[0].Members = Array(Int64(500)...700)
+    let first = VisiblePage(profile: profile, folder: "Archive", rows: grouped, offset: 0, opened: -1)
+    precondition(first.ids.count == 128 && first.ids.contains(-1) && first.ids.contains(64) && first.ids.contains(500))
+    let scrolled = VisiblePage(profile: profile, folder: "Archive", rows: rows, offset: 122, opened: nil)
+    precondition(scrolled.ids.contains(123) && !scrolled.ids.contains(1))
+    let pipe = Pipe()
+    let worker = SyncWorker()
+    worker.allowWake(pipe.fileHandleForWriting)
+    worker.wake()
+    var poller = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+    precondition(poll(&poller, 1, 200) == 1)
+    precondition(tryReadHint(pipe))
+    try pipe.fileHandleForReading.close()
+    worker.wake() // the exiting child cannot kill the UI with SIGPIPE
+    worker.stop()
+    print("PASS bounded visible rows, priority for opened message, safe wake pipe")
+  }
+
+  static func tryReadHint(_ pipe: Pipe) -> Bool {
+    (try? pipe.fileHandleForReading.read(upToCount: 1)) == Data([10])
+  }
+
   static func main() async throws {
+    try checkVisiblePage()
     checkDelays()
+    checkYandexRecovery()
     _ = NSApplication.shared
+    try await checkFirstHandshake()
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = Locations(root: root, attachments: root.appendingPathComponent("attachments"))
     let m = MailModel(paths: store, readCredentials: { account in
       Credentials(imap: Secret(login:"anna", password:"fixture")).editing(account)
     })
+    // This test drives pollMail() explicitly, including the recovery tick.
+    m.disableAutomaticPollingForTests()
     defer { m.suspendNotifications() }
     func account(_ name: String) throws -> Profile {
       var p = Profile()

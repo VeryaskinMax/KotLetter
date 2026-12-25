@@ -1,0 +1,22 @@
+<resources>
+    <string name="find_filters_title">Search filters</string>
+    <string name="find_filters_reset">Reset</string>
+    <string name="find_filters_apply">Apply</string>
+    <string name="find_filters_from">Sender</string>
+    <string name="find_filters_to">Recipient (To or Cc)</string>
+    <string name="find_filters_person">Name or email address</string>
+    <string name="find_filters_phrase">Word or phrase</string>
+    <string name="find_filters_since">Start date</string>
+    <string name="find_filters_through">End date (inclusive)</string>
+    <string name="find_filters_clear_since">Clear start date</string>
+    <string name="find_filters_clear_through">Clear end date</string>
+    <string name="find_filters_any_date">Any</string>
+    <string name="find_filters_date_error">The end date must be on or after the start date.</string>
+    <string name="find_filters_files">With attachments</string>
+    <string name="find_filters_remove">Remove filter</string>
+    <string name="find_filters_from_chip">From %1$s</string>
+    <string name="find_filters_to_chip">To %1$s</string>
+    <string name="find_filters_subject_chip">Subject “%1$s”</string>
+    <string name="find_filters_since_chip">Since %1$s</string>
+    <string name="find_filters_through_chip">Through %1$s</string>
+</resources>

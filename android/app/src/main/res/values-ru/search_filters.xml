@@ -1,0 +1,22 @@
+<resources>
+    <string name="find_filters_title">Фильтры поиска</string>
+    <string name="find_filters_reset">Сбросить</string>
+    <string name="find_filters_apply">Применить</string>
+    <string name="find_filters_from">Отправитель</string>
+    <string name="find_filters_to">Получатель (Кому и Копия)</string>
+    <string name="find_filters_person">Имя или адрес почты</string>
+    <string name="find_filters_phrase">Слово или фраза</string>
+    <string name="find_filters_since">С даты</string>
+    <string name="find_filters_through">По дату включительно</string>
+    <string name="find_filters_clear_since">Убрать начальную дату</string>
+    <string name="find_filters_clear_through">Убрать конечную дату</string>
+    <string name="find_filters_any_date">Любая</string>
+    <string name="find_filters_date_error">Конечная дата должна совпадать с начальной или быть позже неё.</string>
+    <string name="find_filters_files">С вложениями</string>
+    <string name="find_filters_remove">Убрать фильтр</string>
+    <string name="find_filters_from_chip">От %1$s</string>
+    <string name="find_filters_to_chip">Кому %1$s</string>
+    <string name="find_filters_subject_chip">Тема «%1$s»</string>
+    <string name="find_filters_since_chip">С %1$s</string>
+    <string name="find_filters_through_chip">По %1$s</string>
+</resources>

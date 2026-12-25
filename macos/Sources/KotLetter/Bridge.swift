@@ -12,6 +12,29 @@ final class SyncWorker: @unchecked Sendable {
   private let lock = NSLock()
   private var process: Process?
   private var cancelled = false
+  private var wakePipe: FileHandle?
+
+  // Only the visible-folder reader accepts wake hints after the request.
+  // A full pipe already contains a hint. Never block the main thread or
+  // allow an exiting child to send SIGPIPE to the application.
+  func allowWake(_ handle: FileHandle?) {
+    lock.lock()
+    defer { lock.unlock() }
+    wakePipe = nil
+    guard let handle, !cancelled else { return }
+    let fd = handle.fileDescriptor
+    let flags = fcntl(fd, F_GETFL)
+    if flags >= 0, fcntl(fd, F_SETNOSIGPIPE, 1) == 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 {
+      wakePipe = handle
+    }
+  }
+  func wake() {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let wakePipe, !cancelled else { return }
+    var newline: UInt8 = 10
+    _ = Darwin.write(wakePipe.fileDescriptor, &newline, 1)
+  }
   func launch(_ child: Process) throws {
     lock.lock()
     defer { lock.unlock() }
@@ -23,6 +46,7 @@ final class SyncWorker: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     cancelled = true
+    wakePipe = nil
     if let process, process.isRunning { process.terminate() }
   }
 }
@@ -86,10 +110,12 @@ enum Bridge {
     // cooperative executor thread even after the subprocess has exited.
     var receivedFinal = false
     defer {
+      if request.action == "watchVisible" { worker?.allowWake(nil) }
       try? input.fileHandleForWriting.close()
       if !receivedFinal && process.isRunning { process.terminate() }
     }
     try input.fileHandleForWriting.write(contentsOf: data)
+    if request.action == "watchVisible" { worker?.allowWake(input.fileHandleForWriting) }
     // The sync worker watches stdin for EOF to detect the app quitting.
     var pending = Data()
     while true {

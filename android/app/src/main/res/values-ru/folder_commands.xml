@@ -1,0 +1,26 @@
+<resources>
+    <string name="folder_commands">Действия с папкой</string>
+    <string name="folder_rename">Переименовать</string>
+    <string name="folder_rules">Редактировать правила</string>
+    <string name="folder_add_child">Добавить вложенную папку</string>
+    <string name="folder_move">Переместить папку</string>
+    <string name="folder_mark_read">Прочитать все письма в папке</string>
+    <string name="folder_delete">Удалить</string>
+    <string name="folder_delete_confirm">Переместить письма и удалить папку</string>
+    <string name="folder_destination">Куда переместить письма</string>
+    <string name="folder_parent">Куда переместить папку</string>
+    <string name="folder_top">На верхний уровень</string>
+    <string name="folder_no_target">Нет доступной папки назначения. Проверьте выбор папок для синхронизации.</string>
+    <string name="folder_alias_help">Изменится только отображаемое имя на этом устройстве. Назначение папки останется прежним.</string>
+    <string name="folder_local_help">Изменения сохранятся только на этом устройстве. Папки на сервере останутся без изменений.</string>
+    <string name="folder_server_help">Папка и её вложенные папки изменятся и на почтовом сервере.</string>
+    <string name="folder_read_help">Отметить все загруженные письма этой папки как прочитанные? При синхронизации отметки изменятся и на сервере. Вложенные папки не затрагиваются.</string>
+    <string name="folder_delete_server">Папок для удаления вместе с вложенными — %1$d. Письма переместятся в выбранную папку. На сервере будут удалены все связанные папки (%2$d). Правила для них отключатся.</string>
+    <string name="folder_delete_device">Папок для удаления вместе с вложенными — %1$d. Письма будут перенесены в выбранную папку только на устройстве. Правила для прежних папок отключатся. На сервере ничего не изменится.</string>
+    <string name="folder_invalid">Укажите допустимое имя папки без символа «/» и разделителя папок сервера.</string>
+    <string name="folder_conflict">Папка с таким именем уже существует.</string>
+    <string name="folder_working">Обновляем папки…</string>
+    <string name="folder_changed">Состав папок изменился. Обновите почту и откройте меню папки заново.</string>
+    <string name="folder_pending">Есть незавершённые перемещения. Обновите почту. Если прервалось удаление папки, повторите его с прежней папкой назначения.</string>
+    <string name="folder_rules_error">Папка изменена, но правила не удалось обновить. Проверьте папки назначения в правилах профиля.</string>
+</resources>

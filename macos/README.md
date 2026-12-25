@@ -17,7 +17,7 @@ The build keeps the latest verified app in `.build/products.noindex/`. An unsucc
 
 ## Check search and folder counts
 
-The release suite runs [SearchTests](Tests/SearchTests.swift) with two isolated mail stores. It covers the default profile search, folder filtering, results with identical local IDs in different accounts, paging, draft editing and clearing the query. The [Go tests](Transport/search_scope_test.go) exercise the local queries.
+The release suite runs [SearchTests](Tests/SearchTests.swift) with two isolated mail stores. It covers the default profile search, folder filtering, results with identical local IDs in different accounts, paging, draft editing and clearing the query. The [Go tests](Transport/mailcore/search_scope_test.go) exercise the local queries.
 
 For a manual check with synthetic accounts, press **⌘ K**, enter a shared subject and switch from **Entire profile** to **Current folder** and **All profiles**. Verify that the query stays in place and each cross-account result opens in the owning profile. In folder settings, compare the **Emails** column with the IMAP counts and toggle folders to check the total.
 
@@ -42,7 +42,7 @@ Increase both the marketing version and build number for each release. Update `v
 ## Disk image
 
 ```sh
-./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.2.6-arm64.dmg
+./package-dmg.sh .build/products.noindex/KotLetter.app .build/KotLetter-1.3.0-arm64.dmg
 ```
 
 The script creates a temporary volume and uses Finder to arrange its contents. It requires a logged-in desktop and Finder automation permission. Local signatures do not provide Apple Developer ID distribution or notarization. For distribution outside your own Mac, plan signing and notarization separately.

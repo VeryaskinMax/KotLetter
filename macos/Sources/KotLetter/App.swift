@@ -85,6 +85,7 @@ import SwiftUI
       Window("KotLetter", id: "mail") {
         StorageStartupView(model: model)
           .onAppear { appDelegate.startMail(model) }
+          .background(MailWindowLifecycle(model: model))
           .environment(\.locale, AppLanguage.current.locale)
           .frame(minWidth: 900, minHeight: 580)
       }.defaultSize(width: 1170, height: 750)
@@ -537,6 +538,9 @@ struct Workspace: View {
               sidebarMenu = SidebarMenu(position: CGPoint(x: 120, y: 175), commands: folderCommands(p, path))
             }
           }
+        }
+        if p.configured, let catalog = m.remote[p.id] {
+          ServerFolderMenu(profile: p, folders: catalog)
         }
         if let labels = m.profileLabels[p.id], !labels.isEmpty {
           Text(L("labels")).font(.caption).foregroundStyle(.secondary)

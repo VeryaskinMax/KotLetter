@@ -1,17 +1,57 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
-<p align="center">A native macOS mail client for multiple IMAP accounts, with local search and a separate inbox for each profile.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.6">Release 1.2.6</a> · <a href="LICENSE">MIT</a></p>
+<p align="center">Email for Mac and Android. Manage multiple accounts, search downloaded mail offline and set up your phone with a QR code.</p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Release 1.3.0</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
 KotLetter connects directly to your mail providers. Pick the folders you want to sync, find downloaded mail offline and keep the message you are writing open while you search. The screenshots show the actual app with fictional profiles and messages.
 
+## KotLetter for Android
+
+**Android 8.0 or later · ARM64 · English and Russian**
+
+[Download the 1.3.0 APK](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS)
+
+Open folders across accounts from the sidebar. Select multiple messages, swipe to move mail, follow a conversation or find more messages from the same sender. Choose a sending account, format your reply and preview attachments before you send.
+
+<p align="center">
+<img src="docs/screenshots/android-inbox-en.png" width="31%" alt="Inbox and filters on Android">
+<img src="docs/screenshots/android-reader-en.png" width="31%" alt="Reading a message with an attachment">
+<img src="docs/screenshots/android-compose-en.png" width="31%" alt="Reply editor">
+</p>
+
+Open the APK on your phone and confirm installation. Choose **Add profile**, test IMAP and SMTP, then select your folders. If you already use KotLetter on a Mac, you can copy your setup instead.
+
+For updates, install the APK from a later release. Local test builds use a different signing certificate. Save any unsynced drafts before switching builds. Uninstalling the app erases its local data.
+
+<details><summary>APK signing certificate fingerprint (SHA-256)</summary>
+
+`2f677f7d7e6167b121f0b10f7f639c123f9a1009359f651f90a0bb355bde5056`
+
+</details>
+
+<a id="qr"></a>
+## Copy settings from Mac to Android with a QR code
+
+<img align="right" src="docs/screenshots/android-transfer-en.png" width="210" alt="Transfer from computer on Android">
+
+1. Connect both devices to the same trusted Wi-Fi network. On your Mac, open **Settings → Transfer to Android**. Choose profiles, folders, rules and general settings. Password transfer is off by default and can be enabled per account.
+2. Click **Show QR code**. Within two minutes, choose **Transfer from computer → Scan QR code** on the Android welcome screen or in Settings. Point the camera at the code.
+3. Compare the short codes on both screens. Confirm on your phone and Mac only if they match. Cancel if they differ.
+4. If you selected passwords, check the accounts and servers on your phone. Tap **Get passwords and test connections** and approve the macOS authentication prompt. You can also skip passwords and sign in later.
+5. Review the settings on your phone and tap **Apply**. Select accounts and tap **Download mail**. For deferred sign-in, choose **Continue setup** without scanning again.
+
+<br clear="all">
+
+**Your Mac keeps all profiles, mail and passwords.** Settings are copied once. Your phone downloads messages and attachments directly from your mail provider. If the phone reads the code but cannot connect, check local network access, app permissions and VPN settings, then generate a fresh code.
+
 ## Install on a Mac
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.2.6 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.6/KotLetter-1.2.6-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.6/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
+[Download the 1.3.0 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
 ### First launch from the DMG
 
@@ -20,7 +60,7 @@ KotLetter uses a local signing certificate. Apple has not notarized this build a
 1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
 
    ```sh
-   grep '  KotLetter-1.2.6-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.3.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
@@ -144,14 +184,16 @@ For messages over 32 MiB, KotLetter keeps the headers and offers a manual downlo
 | --- | --- |
 | Desktop interface | Swift, SwiftUI and AppKit. The [workspace](macos/Sources/KotLetter/App.swift) hosts the sidebar, list, reader and composer. |
 | Message display | WebKit for HTML mail and rich text editing, Quartz Quick Look for file previews. |
-| Mail worker | A separate [Go process](macos/Transport/main.go) handles IMAP, SMTP and MIME. The [Swift bridge](macos/Sources/KotLetter/Bridge.swift) exchanges JSON over local pipes. |
-| Local storage | [SQLite](macos/Transport/store.go) via go-sqlite3 and CGO, with a separate mail database per profile. |
+| Mail worker | A separate [Go process](macos/Transport/main.go) runs the [mailcore package](macos/Transport/mailcore/command.go) for IMAP, SMTP and MIME. The [Swift bridge](macos/Sources/KotLetter/Bridge.swift) exchanges JSON over local pipes. |
+| Local storage | [SQLite](macos/Transport/mailcore/store.go) via go-sqlite3 and CGO, with a separate mail database per profile. |
 | Credentials | Security.framework and macOS Keychain. Configured signed builds use the [KotLetterVault XPC service](macos/Sources/Vault/Service.swift). |
 | Languages | English by default. Choose **Settings → General → Language** to switch to Russian. Both language catalogs are checked during the build. |
 
 ## Build from source
 
-Install Apple Command Line Tools with the macOS SDK, Go 1.26.12 and Python 3.10 or newer. Keep CGO enabled. The first build downloads the dependencies pinned in [go.mod](macos/Transport/go.mod).
+**Android.** Open [android](android/) in Android Studio. Install Go 1.26.12, Android SDK 37.1, Build Tools 37.0.0 and NDK 30.0.16248370. Run `./gradlew :app:assembleDebug` from `android`. Gradle builds the shared Go core. [Build and test guide in Russian](android/README.md) · [Android third-party notices](android/app/src/main/assets/ThirdPartyNotices.txt)
+
+**macOS.** Install Apple Command Line Tools with the macOS SDK, Go 1.26.12 and Python 3.10 or newer. Keep CGO enabled. The first build downloads the dependencies pinned in [go.mod](macos/Transport/go.mod).
 
 ```sh
 git clone https://github.com/VeryaskinMax/KotLetter.git

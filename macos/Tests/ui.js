@@ -470,9 +470,21 @@ function inspectPause() {
         return String(states["sync-status-"+second]).includes("Проверено в") &&
             String(states["sync-status-"+id]).includes("4 из 20");
     }, "второй профиль завершил проверку, пока первый загружает 4 из 20");
+    click("settings"); click("settings-tab-1");
+    waitFor(() => findID("settings-activity-"+id) && !findID("settings-activity-"+second) &&
+        findID("settings-folders-"+id).enabled(), "активность только первого профиля и доступ к папкам");
+    click("settings-folders-"+id);
+    waitFor(() => findID("profile-name").enabled() && findID("profile-check").enabled() &&
+        !findID("confirm-folders").enabled(), "редактор и проверка доступны, сохранение отключено");
+    click("cancel-profile"); click("done-settings");
     click("pause-sync-"+id);
     waitFor(() => findID("resume-sync-"+id).enabled() && !findID("sync-status-"+id),"процесс остановлен");
-    click("settings");click("settings-tab-1");waitFor(() => findID("settings-folders-"+id).enabled(),"профиль доступен для редактирования");click("done-settings");
+    click("settings"); click("settings-tab-1");
+    waitFor(() => !findID("settings-activity-"+id) && findID("settings-folders-"+id).enabled(),
+        "индикатор исчез после завершения синхронизации");
+    click("settings-folders-"+id);
+    waitFor(() => findID("confirm-folders").enabled(),"сохранение снова доступно");
+    click("cancel-profile"); click("done-settings");
     click("sync");
     if (findID("pause-sync-"+id)) throw new Error("Пауза сброшена общей синхронизацией");
     click("resume-sync-"+id);waitFor(() => String(attr(findID("pause-sync-"+id),"AXValue")).includes("4 из 20") && !findID("sync-status-"+id),"пауза снята");

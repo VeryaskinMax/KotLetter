@@ -1,0 +1,32 @@
+<resources>
+    <string name="folders_more_remote">Ещё на сервере (%1$d)</string>
+    <string name="folders">Папки</string>
+    <string name="folders_open">Открыть папку %1$s</string>
+    <string name="folders_expand">Развернуть %1$s</string>
+    <string name="folders_collapse">Свернуть %1$s</string>
+    <string name="folders_saved">На устройстве %1$s</string>
+    <string name="folders_unread">Непрочитанных %1$s</string>
+    <string name="folders_profile_expand">Развернуть профиль %1$s</string>
+    <string name="folders_profile_collapse">Свернуть профиль %1$s</string>
+    <string name="folders_open_in">Открыть папку %1$s в профиле %2$s</string>
+    <string name="folders_unavailable">Не удалось прочитать сохранённые папки. Нажмите, чтобы повторить.</string>
+    <string name="folders_changed">Папка недоступна. Откройте список папок заново и повторите попытку.</string>
+    <string name="folders_mapping">Настройка папок</string>
+    <string name="folders_verified">Подключение проверено</string>
+    <string name="folders_help">Отметьте папки для загрузки. Нажмите на название, чтобы изменить его в KotLetter. Папки с одинаковым путём объединятся на устройстве. На сервере они останутся отдельными.</string>
+    <string name="folders_selected">Выбрано %1$d из %2$d</string>
+    <string name="folders_all">Выбрать все</string>
+    <string name="folders_clear">Снять выбор</string>
+    <string name="folders_include">Синхронизировать %1$s</string>
+    <string name="folders_target">Назначение %1$s</string>
+    <string name="folders_not_selectable">Недоступна для загрузки</string>
+    <string name="folders_save">Сохранить и синхронизировать</string>
+    <string name="folders_saving">Сохраняем настройки…</string>
+    <string name="folders_name">Название в KotLetter</string>
+    <string name="folders_on_server">На сервере</string>
+    <string name="folders_on_device">На устройстве</string>
+    <string name="folders_name_help">Для вложенных папок разделите названия знаком «/». Чтобы видеть письма из нескольких папок вместе, укажите для них одинаковый путь.</string>
+    <string name="folders_move_help">Перемещать письма можно только в папку с одним источником на сервере. Чтобы выбрать одну из объединённых папок, задайте им разные названия в настройках папок профиля.</string>
+    <string name="folders_apply">Применить</string>
+    <string name="folders_shorter">Можно пропустить промежуточные папки</string>
+</resources>

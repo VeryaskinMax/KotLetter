@@ -1,0 +1,14 @@
+<resources>
+    <string name="find_folder">Папка</string>
+    <string name="find_profile">Весь профиль</string>
+    <string name="find_all">Все ящики</string>
+    <string name="find_filter">Фильтры</string>
+    <string name="find_count">Найдено %1$d</string>
+    <string name="find_wait">Ищем…</string>
+    <string name="find_empty">Писем не найдено</string>
+    <string name="find_failed">Не удалось проверить %1$s</string>
+    <string name="find_here">На устройстве</string>
+    <string name="find_hint">Введите имя, адрес, тему или фразу из письма. Поиск работает без интернета по загруженной почте.</string>
+    <string name="find_quick">Быстрые фильтры</string>
+    <string name="find_edit">Изменить фильтры</string>
+</resources>

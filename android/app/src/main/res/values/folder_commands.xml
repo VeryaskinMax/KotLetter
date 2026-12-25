@@ -1,0 +1,26 @@
+<resources>
+    <string name="folder_commands">Folder actions</string>
+    <string name="folder_rename">Rename</string>
+    <string name="folder_rules">Edit rules</string>
+    <string name="folder_add_child">Add subfolder</string>
+    <string name="folder_move">Move folder</string>
+    <string name="folder_mark_read">Mark all messages in folder as read</string>
+    <string name="folder_delete">Delete</string>
+    <string name="folder_delete_confirm">Move messages and delete folder</string>
+    <string name="folder_destination">Move messages to</string>
+    <string name="folder_parent">Move folder to</string>
+    <string name="folder_top">Top level</string>
+    <string name="folder_no_target">No destination available. Check the folders selected for sync.</string>
+    <string name="folder_alias_help">Only the display name on this device will change. The folder keeps its original purpose.</string>
+    <string name="folder_local_help">Changes apply only on this device. Server folders will stay unchanged.</string>
+    <string name="folder_server_help">This will also change the folder and its subfolders on the mail server.</string>
+    <string name="folder_read_help">Mark all downloaded messages in this folder as read? This will also update the server at the next sync. Subfolders will stay unchanged.</string>
+    <string name="folder_delete_server">Folders to delete including subfolders — %1$d. Messages will move to the selected folder. All linked server folders (%2$d) will also be deleted. Their rules will be disabled.</string>
+    <string name="folder_delete_device">Folders to delete including subfolders — %1$d. Messages will move to the selected folder on this device only. Rules for these folders will be disabled. The server will stay unchanged.</string>
+    <string name="folder_invalid">Choose a valid folder name without / or the server folder separator.</string>
+    <string name="folder_conflict">A folder with this name already exists.</string>
+    <string name="folder_working">Updating folders…</string>
+    <string name="folder_changed">Folders have changed. Refresh mail and reopen the folder menu.</string>
+    <string name="folder_pending">Some moves are still pending. Refresh mail. If a folder deletion was interrupted, retry it with the original destination.</string>
+    <string name="folder_rules_error">Folder changed, but rules could not be updated. Check the destinations in the profile rules.</string>
+</resources>

@@ -1,0 +1,79 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+android {
+    namespace = 'ru.kotletter.android'
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
+    ndkVersion = '30.0.16248370'
+
+    defaultConfig {
+        applicationId 'ru.kotletter.android'
+        minSdk 26
+        targetSdk 37
+        versionCode 19
+        versionName '1.3.0'
+        buildConfigField 'boolean', 'DEMO', 'false'
+        buildConfigField 'boolean', 'TRANSFER_FIXTURE', 'false'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    // The in-app language picker must work offline, including AAB installs.
+    bundle { language { enableSplit = false } }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.dev'
+        }
+        demo {
+            initWith debug
+            applicationIdSuffix '.demo'
+            versionNameSuffix '-demo'
+            buildConfigField 'boolean', 'DEMO', 'true'
+            matchingFallbacks = ['debug']
+        }
+        // Local device build, with debugging off. No distribution key required.
+        local {
+            initWith release
+            signingConfig = signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def bridge = rootProject.file('bridge')
+def core = rootProject.file('../macos/Transport')
+def archive = layout.buildDirectory.file('generated/mailcore/mailcore.aar')
+def sdk = androidComponents.sdkComponents.sdkDirectory
+def bindMailcore = tasks.register('bindMailcore', Exec) {
+    workingDir bridge
+    inputs.files(fileTree(bridge) { include '*.go', 'go.mod', 'go.sum', 'build.sh'; exclude '*_test.go' })
+    inputs.files(fileTree(core) { include 'mailcore/*.go', 'go.mod', 'go.sum'; exclude 'mailcore/*_test.go' })
+    inputs.files(fileTree(rootProject.file('../macos/Transfer')) { include '*.go', 'go.mod'; exclude '*_test.go' })
+    inputs.property('ndkVersion', android.ndkVersion)
+    inputs.property('minSdk', android.defaultConfig.minSdk)
+    outputs.file archive
+    environment 'ANDROID_HOME', sdk.get().asFile
+    environment 'ANDROID_NDK_HOME', new File(sdk.get().asFile, "ndk/${android.ndkVersion}")
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    commandLine 'sh', 'build.sh', archive.get().asFile, android.defaultConfig.minSdk
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation files(archive).builtBy(bindMailcore)
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.10.0'
+}

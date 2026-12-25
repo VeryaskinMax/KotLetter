@@ -1,17 +1,57 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
-<p align="center">Почтовый клиент для macOS с локальным поиском и отдельной папкой входящих для каждого профиля IMAP.</p>
-<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.2.6">Релиз 1.2.6</a> · <a href="LICENSE">MIT</a></p>
+<p align="center">Почта для Mac и Android. Работайте с несколькими ящиками, ищите письма без интернета и переносите настройки на телефон по QR-коду.</p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Релиз 1.3.0</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk">Android · APK</a> · <a href="#qr">Перенос по QR-коду</a></p>
 
 ![Два тестовых профиля, список входящих и переписка из трёх писем в KotLetter](docs/screenshots/inbox-ru.png)
 
 KotLetter подключается напрямую к вашим почтовым серверам. Выберите папки для синхронизации, ищите загруженные письма без интернета и продолжайте писать ответ, пока ищете нужную переписку. На скриншотах показан интерфейс приложения с вымышленными профилями и письмами.
 
+## KotLetter для Android
+
+**Android 8.0 и новее · ARM64 · Русский и английский языки**
+
+[Скачать APK 1.3.0](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.apk) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS)
+
+Переключайтесь между папками разных ящиков в боковом меню. В списке можно выделить несколько писем, переместить письмо свайпом, открыть цепочку или найти другие письма отправителя. В редакторе выберите адрес отправителя, отформатируйте ответ и проверьте вложения перед отправкой.
+
+<p align="center">
+<img src="docs/screenshots/android-inbox-ru.png" width="31%" alt="Входящие и фильтры на Android">
+<img src="docs/screenshots/android-reader-ru.png" width="31%" alt="Письмо с вложением">
+<img src="docs/screenshots/android-compose-ru.png" width="31%" alt="Редактор ответа">
+</p>
+
+Откройте APK на телефоне и подтвердите установку. При первом запуске можно выбрать **Русский**. Нажмите **Добавить профиль**, проверьте подключение к IMAP и SMTP и выберите папки. Если ящики уже настроены на Mac, воспользуйтесь переносом ниже.
+
+Для обновлений используйте APK из следующих выпусков. У тестовых сборок с локальной подписью другой сертификат. Сохраните несинхронизированные черновики до смены сборки. Удаление приложения стирает его локальные данные.
+
+<details><summary>Отпечаток сертификата подписи APK (SHA-256)</summary>
+
+`2f677f7d7e6167b121f0b10f7f639c123f9a1009359f651f90a0bb355bde5056`
+
+</details>
+
+<a id="qr"></a>
+## Как перенести настройки с Mac на Android по QR-коду
+
+<img align="right" src="docs/screenshots/android-transfer-ru.png" width="210" alt="Перенос с компьютера на Android">
+
+1. Подключите Mac и телефон к одной доверенной сети Wi-Fi. На Mac откройте **Настройки → Перенос на Android**. Выберите профили, папки, правила и общие настройки. Перенос пароля включается отдельно для каждого профиля.
+2. Нажмите **Показать QR-код**. В течение двух минут откройте на телефоне **Перенос с компьютера → Сканировать QR-код** на стартовом экране или в настройках. Наведите камеру на код.
+3. Сравните короткие коды на обоих устройствах. Если они совпадают, подтвердите передачу на телефоне и на Mac. При несовпадении отмените перенос.
+4. Если переносите пароли, сверьте адреса и серверы на телефоне, нажмите **Получить пароли и проверить** и подтвердите запрос в системном окне macOS. Можно продолжить без паролей и завершить вход позже.
+5. Проверьте список на телефоне и нажмите **Применить**. Выберите ящики и нажмите **Загрузить почту**. Для отложенного входа выберите **Продолжить настройку**. Повторно сканировать код не нужно.
+
+<br clear="all">
+
+**На Mac сохранятся все профили, письма и пароли.** Настройки копируются один раз. Телефон загружает письма и вложения с почтового сервера. Если телефон распознал код, но не подключился, проверьте доступ устройств друг к другу в локальной сети, разрешения приложения и настройки VPN. Затем создайте новый код.
+
 ## Установка на Mac
 
 **macOS 14 и новее · Apple Silicon · Русский и английский языки**
 
-[Скачать DMG 1.2.6](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.6/KotLetter-1.2.6-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.2.6/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
+[Скачать DMG 1.3.0](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
 
 ### Первый запуск из DMG
 
@@ -20,7 +60,7 @@ KotLetter подключается напрямую к вашим почтовы
 1. Скачайте DMG и `SHA256SUMS` из одного релиза. В папке с обоими файлами выполните команду ниже. Продолжайте, только если увидите `OK` и доверяете источнику. Контрольная сумма подтверждает совпадение файла с опубликованной сборкой.
 
    ```sh
-   grep '  KotLetter-1.2.6-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.3.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Закройте запущенную копию KotLetter, откройте образ, перетащите **KotLetter** в **«Программы»** и запустите оттуда.
@@ -145,14 +185,16 @@ kotletter
 | --- | --- |
 | Интерфейс macOS | Swift, SwiftUI и AppKit. [Основное окно](macos/Sources/KotLetter/App.swift) объединяет боковую панель, список писем, просмотр и редактор. |
 | Отображение писем | WebKit для HTML-писем и визуального редактора. Quick Look для предпросмотра вложений. |
-| Почтовый модуль | Отдельный [процесс на Go](macos/Transport/main.go) работает с IMAP, SMTP и форматом MIME. [Модуль на Swift](macos/Sources/KotLetter/Bridge.swift) обменивается с ним данными в формате JSON через локальные каналы. |
-| Хранилище | [SQLite](macos/Transport/store.go) через go-sqlite3 и CGO. У каждого профиля отдельная база писем. |
+| Почтовый модуль | Отдельный [процесс на Go](macos/Transport/main.go) вызывает [почтовое ядро](macos/Transport/README.md) для работы с IMAP, SMTP и форматом MIME. [Модуль на Swift](macos/Sources/KotLetter/Bridge.swift) обменивается с ним данными в формате JSON через локальные каналы. |
+| Хранилище | [SQLite](macos/Transport/mailcore/store.go) через go-sqlite3 и CGO. У каждого профиля отдельная база писем. |
 | Учётные данные | Security.framework и Связка ключей macOS. При настроенной постоянной подписи используется [служба KotLetterVault](macos/Sources/Vault/Service.swift) с обменом данными через XPC. |
 | Локализация | Английский и русский языки. При сборке проверяются переводы и параметры строк для всех поддерживаемых языков. |
 
 ## Сборка из исходников
 
-Установите Apple Command Line Tools с macOS SDK, Go 1.26.12 и Python 3.10 или новее. Оставьте CGO включённым. При первой сборке Go скачает зависимости из [go.mod](macos/Transport/go.mod).
+**Android.** Откройте каталог [android](android/) в Android Studio. Понадобятся Go 1.26.12, Android SDK 37.1, Build Tools 37.0.0 и NDK 30.0.16248370. В каталоге `android` выполните `./gradlew :app:assembleDebug`. Gradle соберёт общее ядро Go. [Инструкция и тесты](android/README.md) · [Лицензии Android](android/app/src/main/assets/ThirdPartyNotices.txt)
+
+**macOS.** Установите Apple Command Line Tools с macOS SDK, Go 1.26.12 и Python 3.10 или новее. Оставьте CGO включённым. При первой сборке Go скачает зависимости из [go.mod](macos/Transport/go.mod).
 
 ```sh
 git clone https://github.com/VeryaskinMax/KotLetter.git

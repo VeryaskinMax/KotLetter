@@ -1,0 +1,11 @@
+<resources>
+    <string name="threads_enabled">Group messages into threads</string>
+    <string name="threads_hint">Each folder shows the latest message in each thread. Tap the number next to the sender to see all replies. Actions in the list affect messages in that thread within this folder. When reading a message, actions affect only that message.</string>
+    <string name="threads_count">Messages in thread %1$d</string>
+    <string name="threads_list">Messages in thread</string>
+    <string name="threads_position">%1$d of %2$d</string>
+    <string name="threads_reply">Reply to message %1$d</string>
+    <string name="threads_to">To %1$s</string>
+    <string name="threads_active">Open</string>
+    <string name="threads_info">Opening a thread leaves other messages unread.</string>
+</resources>

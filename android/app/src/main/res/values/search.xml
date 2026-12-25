@@ -1,0 +1,14 @@
+<resources>
+    <string name="find_folder">Folder</string>
+    <string name="find_profile">Entire profile</string>
+    <string name="find_all">All mailboxes</string>
+    <string name="find_filter">Filters</string>
+    <string name="find_count">Matches · %1$d</string>
+    <string name="find_wait">Searching…</string>
+    <string name="find_empty">No messages found</string>
+    <string name="find_failed">Could not search %1$s</string>
+    <string name="find_here">On device</string>
+    <string name="find_hint">Enter a name, email address, subject, or phrase from a message. You can search downloaded mail offline.</string>
+    <string name="find_quick">Quick filters</string>
+    <string name="find_edit">Edit filters</string>
+</resources>

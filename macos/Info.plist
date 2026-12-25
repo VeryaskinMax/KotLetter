@@ -7,11 +7,12 @@
 <key>CFBundleIconFile</key><string>KotLetter.icns</string>
 <key>CFBundleExecutable</key><string>KotLetter</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.2.6</string>
-<key>CFBundleVersion</key><string>43</string>
-<key>KotLetterVersion</key><string>1.2.6</string>
+<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>CFBundleVersion</key><string>44</string>
+<key>KotLetterVersion</key><string>1.3.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>KotLetter connects to your Android device to transfer the settings you select.</string>
 <key>UTExportedTypeDeclarations</key>
 <array><dict>
 <key>UTTypeIdentifier</key><string>ru.kotletter.mail-selection</string>

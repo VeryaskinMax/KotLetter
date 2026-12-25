@@ -1,0 +1,9 @@
+<resources>
+    <string name="mail_page_size">Messages per page</string>
+    <string name="sender_page_size">Other messages from the sender per batch</string>
+    <string name="sender_page_count">Messages per batch (1–200)</string>
+    <string name="sender_messages">Other messages from this sender</string>
+    <string name="sender_participants">Other messages from participants</string>
+    <string name="sender_empty">No other messages found in this account</string>
+    <string name="sender_shown">%1$d of %2$d</string>
+</resources>

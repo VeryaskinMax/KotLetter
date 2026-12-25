@@ -1,9 +1,10 @@
 {
-  "version": "1.2.6",
+  "version": "1.3.0",
   "title": "What’s new in KotLetter",
   "changes": [
-    "The red button and ⌘W now close just the main window. KotLetter stays in the Dock and keeps checking mail.",
-    "Click the KotLetter icon in the Dock to reopen the window. Press ⌘Q to quit.",
+    "Set up KotLetter on Android by scanning a QR code on your Mac. Copy profiles, folder mappings and rules. You can also approve a separate password transfer.",
+    "Read status, stars and moves update faster across devices, even when the Mac window is minimized.",
+    "Send mail while a sync is running. Check local mail storage in Diagnostics.",
     "If you are updating from 1.2.1–1.2.4, save your changes and close Settings before clicking “Install and Relaunch”."
   ],
   "link": "View release on GitHub"

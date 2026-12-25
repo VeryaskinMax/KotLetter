@@ -1,0 +1,12 @@
+<resources>
+    <string name="cleanup_delete_drafts">Delete drafts</string>
+    <string name="cleanup_draft_confirm">Selected drafts · %1$d. They will be permanently deleted from this device and removed from the server on the next sync.</string>
+    <string name="cleanup_empty_trash">Empty Trash</string>
+    <string name="cleanup_move_spam">Move all spam to Trash</string>
+    <string name="cleanup_empty">No downloaded messages available for this action.</string>
+    <string name="cleanup_confirm_purge">Permanently delete the downloaded messages (%1$s) from Trash on this device and on the server? This cannot be undone.</string>
+    <string name="cleanup_confirm_spam">Move the downloaded messages (%1$s) from Spam to Trash? The server will be updated on the next sync.</string>
+    <string name="cleanup_progress">Deleted %1$s of %2$s</string>
+    <string name="cleanup_moving">Preparing to move messages…</string>
+    <string name="cleanup_queued">Messages queued · %1$s. They will move to Trash on the next sync.</string>
+</resources>

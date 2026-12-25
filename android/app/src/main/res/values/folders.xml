@@ -1,0 +1,32 @@
+<resources>
+    <string name="folders_more_remote">Other folders on server (%1$d)</string>
+    <string name="folders">Folders</string>
+    <string name="folders_open">Open folder %1$s</string>
+    <string name="folders_expand">Expand %1$s</string>
+    <string name="folders_collapse">Collapse %1$s</string>
+    <string name="folders_saved">On device %1$s</string>
+    <string name="folders_unread">Unread %1$s</string>
+    <string name="folders_profile_expand">Expand profile %1$s</string>
+    <string name="folders_profile_collapse">Collapse profile %1$s</string>
+    <string name="folders_open_in">Open folder %1$s in %2$s</string>
+    <string name="folders_unavailable">Could not read the saved folders. Tap to retry.</string>
+    <string name="folders_changed">This folder is unavailable. Reopen the folder list and try again.</string>
+    <string name="folders_mapping">Folder settings</string>
+    <string name="folders_verified">Connection verified</string>
+    <string name="folders_help">Select folders to download. Tap a name to change it in KotLetter. Folders with the same path appear together on this device and stay separate on the server.</string>
+    <string name="folders_selected">Selected %1$d of %2$d</string>
+    <string name="folders_all">Select all</string>
+    <string name="folders_clear">Clear selection</string>
+    <string name="folders_include">Sync %1$s</string>
+    <string name="folders_target">Local name for %1$s</string>
+    <string name="folders_not_selectable">Unavailable for download</string>
+    <string name="folders_save">Save and sync</string>
+    <string name="folders_saving">Saving settings…</string>
+    <string name="folders_name">Name in KotLetter</string>
+    <string name="folders_on_server">On server</string>
+    <string name="folders_on_device">On device</string>
+    <string name="folders_name_help">Use a slash (/) to nest folders. Enter the same path for several server folders to see their mail together.</string>
+    <string name="folders_move_help">You can only move mail to a folder linked to one server folder. To choose a specific destination, give each source a different name in your profile’s folder settings.</string>
+    <string name="folders_apply">Apply</string>
+    <string name="folders_shorter">You can skip intermediate folders</string>
+</resources>

@@ -1,0 +1,27 @@
+<resources>
+    <string name="demo">Демо</string>
+    <string name="all">Все</string>
+    <string name="unread">Непрочитанные</string>
+    <string name="important">Важные</string>
+    <string name="unread_count">Непрочитанных писем %1$d</string>
+    <string name="search">Поиск писем</string>
+    <string name="clear">Очистить поиск</string>
+    <string name="back">Назад</string>
+    <string name="flag">Отметить как важное</string>
+    <string name="unflag">Убрать из важных</string>
+    <string name="mark_unread">Отметить непрочитанным</string>
+    <string name="unread_message">Непрочитанное</string>
+    <string name="yesterday">Вчера</string>
+    <string name="no_mail">Писем пока нет</string>
+    <string name="new_above">↑ Новые письма</string>
+    <string name="no_results">Писем не найдено</string>
+    <string name="no_unread">Все письма прочитаны</string>
+    <string name="no_important">Важных писем пока нет</string>
+    <string name="show_all">Показать все письма</string>
+    <string name="loading">Загружаем письма…</string>
+    <string name="failure">Не удалось прочитать локальную почту</string>
+    <string name="retry">Повторить</string>
+    <string name="demo_title">Демонстрационная почта</string>
+    <string name="demo_info">В этом ящике вымышленные письма. Вы можете искать их, открывать и отмечать звёздочкой. Изменения сохраняются только на этом устройстве.</string>
+    <string name="close">Понятно</string>
+</resources>

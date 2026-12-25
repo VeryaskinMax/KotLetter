@@ -1,0 +1,30 @@
+<resources>
+    <string name="close_attachment">Закрыть</string>
+    <string name="mark_read">Отметить прочитанным</string>
+    <string name="marks_sign_out">Остались несинхронизированные отметки. При выходе эти изменения будут потеряны.</string>
+    <string name="pending_marks">Ожидают синхронизации отметок: %1$d</string>
+    <string name="marks_paused">Отметки сохранятся на сервере после возобновления синхронизации.</string>
+    <string name="marks_not_confirmed">Сервер пока не подтвердил отметки. Обновите почту для повторной попытки.</string>
+    <string name="marks_before_mapping">Сначала синхронизируйте изменения отметок в этой папке.</string>
+    <string name="mark_error">Не удалось сохранить отметку на устройстве.</string>
+    <string name="letter_stale">Письмо больше недоступно. Обновите почту.</string>
+    <string name="body_html">HTML</string>
+    <string name="body_text">Текст</string>
+    <string name="blocked_images">Внешние изображения скрыты</string>
+    <string name="show_html_error">Не удалось показать HTML. Открыта текстовая версия.</string>
+    <string name="open_link">Открыть ссылку вне KotLetter?</string>
+    <string name="open">Открыть</string>
+    <string name="open_failed">Нет подходящего приложения для открытия.</string>
+    <string name="header_only">Загружен только заголовок. Чтобы прочитать письмо, перейдите в «Загрузка почты» и выберите «Догрузить большие письма».</string>
+    <string name="attachments">Вложения</string>
+    <string name="attachment_count">Вложения: %1$d</string>
+    <string name="save_file">Сохранить</string>
+    <string name="save_as">Сохранить файл %1$s</string>
+    <string name="inline_file">Встроенное изображение</string>
+    <string name="file_missing">Файл недоступен на устройстве</string>
+    <string name="saving_file">Сохраняем…</string>
+    <string name="saved_file">Файл сохранён</string>
+    <string name="file_failed">Не удалось сохранить файл. Проверьте свободное место и повторите попытку.</string>
+    <string name="preview">Просмотреть</string>
+    <string name="preview_partial">Показано начало файла. Чтобы прочитать его целиком, сохраните вложение.</string>
+</resources>

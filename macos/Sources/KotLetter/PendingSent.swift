@@ -16,12 +16,43 @@ extension Draft {
 }
 
 extension MailModel {
+  // Reserve the confirmed draft, not the profile. SMTP uses its own worker;
+  // only filing the accepted copy in IMAP may need to wait for a refresh.
+  func submitSavedDraft(_ message: Draft, key: String, profile p: Profile) async throws {
+    let url = draftURL(p, key)
+    guard message.from == p.address, message.mailing == nil else {
+      throw Failure(L("theSenderSAddressHasChanged"))
+    }
+    guard pendingSent[p.id]?.contains(where: { $0.DraftKey == key }) != true,
+          sendingDrafts.insert(url).inserted else { throw Failure(L("waitForSendingToFinish")) }
+    defer { sendingDrafts.remove(url) }
+    let digest = try message.submissionDigest()
+    var r = try await network("send", p)
+    r.draft = message
+    r.draftKey = key
+    r.draftDigest = digest
+    guard try await call(r, Bool.self) else { throw Failure(L("sendingCouldNotBeConfirmed")) }
+    sentNoticeText = L("messageSentSuccessfully")
+    sentNotice = UUID()
+    finishSentDraft(p, key: key, digest: digest)
+    if !busy.contains(p.id) { statuses[p.id] = L("messageSentACopyWasSaved") }
+    requestSync(p, source: .afterSend)
+    if selected == p.id { await refresh() }
+  }
+
   func reloadPendingSent(_ p: Profile) async {
     pendingSentRevision[p.id, default: 0] += 1
     let revision = pendingSentRevision[p.id]
+    let active = sendingDrafts
     do {
-      let messages = try await call(request("pendingSent", p), [PendingSent].self)
+      let pending = try await call(request("pendingSent", p), [PendingSent].self)
       guard revision == pendingSentRevision[p.id] else { return }
+      // A live SMTP attempt also has a stage-zero record. Only offer
+      // recovery after the originating task has reported a failure.
+      let messages = pending.filter {
+        let url = draftURL(p, $0.DraftKey)
+        return !active.contains(url) && !sendingDrafts.contains(url)
+      }
       if !messages.isEmpty || pendingSent[p.id] != nil {
         pendingSent[p.id] = messages.isEmpty ? nil : messages
       }

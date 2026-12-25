@@ -1,0 +1,30 @@
+<resources>
+    <string name="close_attachment">Close</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="marks_sign_out">Some flag changes have not synced. Signing out will discard them.</string>
+    <string name="pending_marks">Flag changes waiting to sync · %1$d</string>
+    <string name="marks_paused">Changes to message flags will sync when you resume.</string>
+    <string name="marks_not_confirmed">The server has not confirmed your changes to message flags. Refresh your mail to try again.</string>
+    <string name="marks_before_mapping">Sync pending flag changes in this folder first.</string>
+    <string name="mark_error">Could not save the message flag on this device.</string>
+    <string name="letter_stale">This message is no longer available. Refresh your mail.</string>
+    <string name="body_html">HTML</string>
+    <string name="body_text">Text</string>
+    <string name="blocked_images">Remote images hidden</string>
+    <string name="show_html_error">Could not display HTML. Showing plain text instead.</string>
+    <string name="open_link">Open this link outside KotLetter?</string>
+    <string name="open">Open</string>
+    <string name="open_failed">No app is available to open this.</string>
+    <string name="header_only">Only the header has been downloaded. To read the message, go to Mail download and select Download large messages.</string>
+    <string name="attachments">Attachments</string>
+    <string name="attachment_count">Attachments · %1$d</string>
+    <string name="save_file">Save</string>
+    <string name="save_as">Save file %1$s</string>
+    <string name="inline_file">Inline image</string>
+    <string name="file_missing">File unavailable on this device</string>
+    <string name="saving_file">Saving…</string>
+    <string name="saved_file">File saved</string>
+    <string name="file_failed">Could not save the file. Check available storage and try again.</string>
+    <string name="preview">Preview</string>
+    <string name="preview_partial">Only the beginning is shown. Save the attachment to read the whole file.</string>
+</resources>

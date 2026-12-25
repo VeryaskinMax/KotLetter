@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_order">Порядок профилей</string>
+    <string name="profile_order_hint">Перетаскивайте профили за полоски справа, чтобы изменить их порядок в меню папок.</string>
+    <string name="profile_order_drag">Переместить %1$s</string>
+    <string name="profile_order_up">Переместить профиль выше</string>
+    <string name="profile_order_down">Переместить профиль ниже</string>
+    <string name="profile_order_save">Сохранить порядок</string>
+    <string name="profile_order_error">Не удалось сохранить порядок профилей. Повторите попытку.</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="mail_alert_finish">Завершите текущее действие и снова нажмите на уведомление.</string>
+    <string name="mail_alert_channel">Новые письма</string>
+    <string name="mail_alert_enabled">Уведомления о новых письмах</string>
+    <string name="mail_alert_folders">Уведомления приходят о новых непрочитанных письмах во всех синхронизируемых папках, кроме «Отправленных», «Спама», «Корзины» и «Черновиков». Это правило действует для всех профилей.</string>
+    <string name="mail_alert_lock">Показывать на экране блокировки</string>
+    <string name="mail_alert_lock_hint">До разблокировки могут быть видны профиль, отправитель и тема письма. При включении этого параметра название папки скрыто в уведомлениях.</string>
+    <string name="mail_alert_blocked">Android блокирует уведомления о письмах. Разрешите их в системных настройках.</string>
+    <string name="mail_alert_settings">Настройки уведомлений Android</string>
+    <string name="mail_alert_unavailable">Откройте настройки Android и выберите «Приложения» → KotLetter → «Уведомления».</string>
+    <string name="mail_alert_read">Прочитано</string>
+    <string name="mail_alert_no_subject">Без темы</string>
+</resources>

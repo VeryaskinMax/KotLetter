@@ -1,0 +1,10 @@
+<resources>
+    <string name="draft_preview_open">Preview %1$s</string>
+    <string name="draft_preview_unsupported">Preview unavailable for this file type</string>
+    <string name="draft_preview_error">Could not open this attachment</string>
+    <string name="draft_preview_empty">Empty file</string>
+    <string name="draft_preview_partial">Showing the beginning of this file. The whole file will be sent.</string>
+    <string name="draft_preview_previous">Previous page</string>
+    <string name="draft_preview_next">Next page</string>
+    <string name="draft_preview_page">Page %1$d of %2$d</string>
+</resources>

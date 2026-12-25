@@ -93,11 +93,56 @@ import SQLite3
     print("PASS relocation rebinds storage, pending cleanup blocks relocation, linked folder rejected")
   }
 
+  static func checkMailUsage(_ base: URL) throws {
+    let fm = FileManager.default
+    let paths = Locations(root: base, attachments: base.appendingPathComponent("files"))
+    try paths.prepare()
+    try paths.rememberAttachmentStore(paths.currentAttachmentStoreID())
+    let id = UUID(), missing = UUID()
+    let file = base.appendingPathComponent("mail/\(id.uuidString).sqlite")
+    var db: OpaquePointer?
+    guard sqlite3_open(file.path, &db) == SQLITE_OK else { throw Failure("usage fixture") }
+    defer { sqlite3_close(db) }
+    let sql = "PRAGMA journal_mode=WAL; CREATE TABLE messages(m TEXT); INSERT INTO messages VALUES('a'),('a');"
+    guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw Failure("usage WAL") }
+    func allocated(_ path: String) throws -> Int64 {
+      var info = stat()
+      guard lstat(path, &info) == 0 else { throw Failure("missing usage fixture") }
+      return info.st_blocks * 512
+    }
+    let initial = paths.mailUsage([id, missing])
+    let databaseBytes = try ["", "-wal", "-shm"].map { try allocated(file.path + $0) }.reduce(0, +)
+    guard initial[0].messages == 2, initial[0].bytes == databaseBytes,
+          initial[1].messages == nil, MailUsage.total(initial).bytes == nil,
+          !fm.fileExists(atPath: base.appendingPathComponent("mail/\(missing.uuidString).sqlite").path)
+    else { throw Failure("usage must see WAL and leave missing profiles alone") }
+    let folder = paths.attachments.appendingPathComponent(id.uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    let part = folder.appendingPathComponent(String(repeating: "a", count: 64))
+    try Data("fixture".utf8).write(to: part)
+    try Data("excluded".utf8).write(to: folder.appendingPathComponent(".temporary"))
+    let row = paths.mailUsage([id])[0]
+    let expected = try databaseBytes + allocated(part.path)
+    let total = MailUsage.total([row, initial[0]])
+    guard row.bytes == expected, total.messages == 4, total.bytes == expected + databaseBytes
+    else { throw Failure("incorrect attachment or total size") }
+    let link = folder.appendingPathComponent(String(repeating: "b", count: 64))
+    try fm.createSymbolicLink(at: link, withDestinationURL: part)
+    let unsafe = paths.mailUsage([id])[0]
+    guard unsafe.messages == 2, unsafe.bytes == nil, MailUsage.total([row, unsafe]).bytes == nil
+    else { throw Failure("unsafe attachment must not produce a partial total") }
+    let offline = Locations(root: base, attachments: base.appendingPathComponent("disconnected"))
+    let detached = offline.mailUsage([id])[0]
+    guard detached.messages == 2, detached.bytes == nil else { throw Failure("unavailable attachment store") }
+    print("PASS mail usage counts local copies, WAL and allocated files, handles missing data")
+  }
+
   static func main() throws {
     let fm = FileManager.default
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: dir) }
     let store = Locations(root: dir, attachments: dir.appendingPathComponent("files"))
+    try checkMailUsage(dir.appendingPathComponent("usage"))
     try checkCredentialIndex(dir.appendingPathComponent("index"))
     try checkRemovalIndex(dir.appendingPathComponent("removals"))
     try checkAttachmentStorage(dir.appendingPathComponent("relocation"))
@@ -148,6 +193,7 @@ import SQLite3
     try fm.createDirectory(at: closedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
     try validDB.write(to: closedFile)
     guard try closed.checkDatabases([profile]) == 1, try closed.checkDatabases([profile], full: false) == 1,
+          closed.mailUsage([profile.id])[0].messages == 0,
           try Data(contentsOf: closedFile) == validDB else { throw Failure("closed WAL without sidecars") }
     print("PASS read-only inspection after a clean WAL shutdown, including URI-sensitive paths")
     // Break the first b-tree page of the temporary messages table, but keep

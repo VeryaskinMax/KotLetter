@@ -82,7 +82,10 @@ report("Unlocalized Swift strings", cyrillic_literals(source) - stable - worker.
 inline = re.findall(r'\b(?:Button|Text|Label|Toggle|TextField|SecureField|GroupBox|ProgressView|'
                     r'help|accessibilityLabel|DialogButton|alert)\(\s*"([A-Za-z][^"\n]*)"', source)
 report("Use L() for UI text", set(inline) - {"KotLetter", "name@example.com", "O"})
-go = "\n".join(p.read_text() for p in (ROOT / "Transport").glob("*.go") if not p.name.endswith("_test.go"))
+transport = ROOT / "Transport"
+if not (transport / "mailcore" / "command.go").is_file():
+    sys.exit("Missing mailcore command implementation")
+go = "\n".join(p.read_text() for p in transport.rglob("*.go") if not p.name.endswith("_test.go"))
 go = re.sub(r"\x60[^\x60]*\x60", "", go)  # Exclude raw SQL.
 data = folders | {"Исходящие", "Вложение", "Оригинал.eml", "имя", "адрес", "адрес почты",
                   "почта", "электронная почта", "{Имя}", ", {Имя}", "Здравствуйте, {Имя}!"}

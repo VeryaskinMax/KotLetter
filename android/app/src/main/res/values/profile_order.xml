@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_order">Profile order</string>
+    <string name="profile_order_hint">Drag the handles on the right to reorder profiles in the folder menu.</string>
+    <string name="profile_order_drag">Reorder %1$s</string>
+    <string name="profile_order_up">Move profile up</string>
+    <string name="profile_order_down">Move profile down</string>
+    <string name="profile_order_save">Save order</string>
+    <string name="profile_order_error">Could not save the profile order. Please try again.</string>
+</resources>

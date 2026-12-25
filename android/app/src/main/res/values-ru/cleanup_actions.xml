@@ -1,0 +1,12 @@
+<resources>
+    <string name="cleanup_delete_drafts">Удалить черновики</string>
+    <string name="cleanup_draft_confirm">Выбрано черновиков — %1$d. Они будут удалены безвозвратно с устройства, а при следующей синхронизации и с сервера.</string>
+    <string name="cleanup_empty_trash">Очистить корзину</string>
+    <string name="cleanup_move_spam">Переместить весь спам в корзину</string>
+    <string name="cleanup_empty">Нет загруженных писем, доступных для этой операции.</string>
+    <string name="cleanup_confirm_purge">Удалить все загруженные письма из корзины (%1$s) на устройстве и на сервере? Восстановить их будет нельзя.</string>
+    <string name="cleanup_confirm_spam">Переместить загруженные письма из спама (%1$s) в корзину? На сервере они переместятся при следующей синхронизации.</string>
+    <string name="cleanup_progress">Удалено %1$s из %2$s</string>
+    <string name="cleanup_moving">Готовим перемещение писем…</string>
+    <string name="cleanup_queued">В очереди на перемещение — %1$s. Письма попадут в корзину при следующей синхронизации.</string>
+</resources>

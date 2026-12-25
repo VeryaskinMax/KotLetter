@@ -1,0 +1,10 @@
+<resources>
+    <string name="draft_preview_open">Просмотреть %1$s</string>
+    <string name="draft_preview_unsupported">Предпросмотр этого формата недоступен</string>
+    <string name="draft_preview_error">Не удалось открыть вложение</string>
+    <string name="draft_preview_empty">Пустой файл</string>
+    <string name="draft_preview_partial">Показано начало файла. Файл будет отправлен целиком.</string>
+    <string name="draft_preview_previous">Предыдущая страница</string>
+    <string name="draft_preview_next">Следующая страница</string>
+    <string name="draft_preview_page">Страница %1$d из %2$d</string>
+</resources>

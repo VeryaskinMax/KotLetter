@@ -1,0 +1,9 @@
+<resources>
+    <string name="mail_page_size">Писем на странице</string>
+    <string name="sender_page_size">Другие письма отправителя за раз</string>
+    <string name="sender_page_count">Писем за раз (1–200)</string>
+    <string name="sender_messages">Другие письма этого отправителя</string>
+    <string name="sender_participants">Другие письма участников</string>
+    <string name="sender_empty">В этом профиле других писем не найдено</string>
+    <string name="sender_shown">%1$d из %2$d</string>
+</resources>

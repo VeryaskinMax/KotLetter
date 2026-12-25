@@ -1,0 +1,13 @@
+<resources>
+    <string name="mail_alert_finish">Finish what you’re doing, then tap the notification again.</string>
+    <string name="mail_alert_channel">New mail</string>
+    <string name="mail_alert_enabled">New mail notifications</string>
+    <string name="mail_alert_folders">Get notified about new unread mail in all synced folders except Sent, Spam, Trash, and Drafts. The same rule applies to all profiles.</string>
+    <string name="mail_alert_lock">Show on lock screen</string>
+    <string name="mail_alert_lock_hint">Your profile, the sender, and the subject may be visible before you unlock the device. Folder names are hidden when this setting is on.</string>
+    <string name="mail_alert_blocked">Android is blocking mail notifications. Allow them in system settings.</string>
+    <string name="mail_alert_settings">Android notification settings</string>
+    <string name="mail_alert_unavailable">In Android settings, go to Apps → KotLetter → Notifications.</string>
+    <string name="mail_alert_read">Mark as read</string>
+    <string name="mail_alert_no_subject">No subject</string>
+</resources>

@@ -17,12 +17,12 @@ struct Failure: LocalizedError {
 // Only known codes can cross from the mail worker into the diagnostic log.
 // Ignore unknown fields and malformed metadata without dropping the actual result.
 struct SyncDiagnostic: Codable, Sendable {
-  enum Stage: String, Codable { case sync, storage, connect, login, folders, snapshot, fetch, decode, idle, worker }
+  enum Stage: String, Codable { case sync, storage, connect, login, folders, snapshot, fetch, decode, idle, worker, purge }
   enum Command: String, Codable {
     case CONNECT, STARTTLS, LOGIN, AUTHENTICATE, CAPABILITY, EXAMINE, UID_SEARCH_ALL
-    case UID_SEARCH_UNSEEN, UID_SEARCH_FLAGGED, LIST, STATUS, UID_FETCH, IDLE
+    case UID_SEARCH_UNSEEN, UID_SEARCH_FLAGGED, LIST, LIST_STATUS, STATUS, UID_FETCH, IDLE
     case DNS, DIAL, TLS, GREETING, UID_FETCH_FLAGS, UID_FETCH_DATES, LOGOUT, RETRY_WAIT
-    case FILE_SENT, DRAFTS, PREPARE, DOWNLOAD, FOLDER, FLUSH
+    case FILE_SENT, DRAFTS, PREPARE, DOWNLOAD, FOLDER, FLUSH, SELECT, UID_STORE, UID_EXPUNGE
   }
   enum Reason: String, Codable {
     case unknown, timeout, disconnected, unavailable, limit, session, denied, authentication, tls
@@ -211,7 +211,15 @@ struct RetainedCredential: Codable, Identifiable {
   let mailboxDigest: Data?
 }
 
+struct CleanupPolicy: Codable {
+  var trashDays = 0
+  var spamDays = 0
+  var trashSince: Int64 = 0
+  var spamSince: Int64 = 0
+}
+
 struct Preferences: Codable {
+  var cleanup: CleanupPolicy?
   // Active Keychain references for profiles newer than the recovered settings.
   var retainedCredentials: [RetainedCredential]?
   var pendingRemovals: [ProfileRemoval]?
@@ -408,7 +416,50 @@ struct SyncTimings: Codable, Sendable {
   func encode(to encoder: Encoder) throws { try rows.encode(to: encoder) }
 }
 
+struct PurgeProgress: Codable, Sendable {
+  enum Phase: String, Codable { case waiting, preparing, connecting, retry, checking, deleting, done }
+  var Stage: Phase
+  var Attempt = 0, RetrySeconds = 0
+  var Total: Int
+  var Deleted = 0, Skipped = 0, InFlight = 0
+
+  var remaining: Int { max(0, Total - Deleted - Skipped) }
+  var counts: String {
+    let summary = L("purgeCounts", Deleted, Total, remaining)
+    return Skipped == 0 ? summary : L("purgeWithSkipped", summary, Skipped)
+  }
+  var title: String {
+    switch Stage {
+    case .waiting: return L("purgeWaiting")
+    case .preparing: return L("purgePreparing")
+    case .connecting: return L("purgeConnecting", Attempt)
+    case .retry: return L("purgeRetry", RetrySeconds)
+    case .checking: return L("purgeChecking")
+    case .deleting: return L("deletingTrash")
+    case .done: return L("purgeDone")
+    }
+  }
+
+  func failure(_ error: Error, detail: SyncDiagnostic, endpoint: Endpoint) -> String {
+    if detail.stage == .connect && detail.command == .DIAL && detail.reason == .timeout {
+      return L("purgeDialTimeout", endpoint.host, endpoint.port, detail.attempt ?? 1)
+    }
+    if detail.stage == .connect || detail.stage == .login {
+      return L("purgeNotStarted", error.localizedDescription)
+    }
+    if InFlight > 0 {
+      if detail.stage == .storage {
+        return L("purgeStorageFailed", Deleted + InFlight, Total)
+      }
+      return L("purgeUncertain", Deleted, Total, InFlight, error.localizedDescription)
+    }
+    if Deleted > 0 { return L("purgePartial", Deleted, Total, error.localizedDescription) }
+    return error.localizedDescription
+  }
+}
+
 struct ProgressEvent: Codable {
+  var Purge: PurgeProgress?
   var Timings: SyncTimings?
   var Skipped: Int?
   var DraftIssue: String?
@@ -416,6 +467,8 @@ struct ProgressEvent: Codable {
   var Inbox: InboxCursor?
   var InboxReady: Bool?
   var InboxChanged: Bool?
+  var InboxActivity: Bool?
+  var VisibleFlags: Bool?
   var Unchanged: Bool?
   var Checkpoints: [String: MailboxCheckpoint]?
   var Status: String?
@@ -516,6 +569,7 @@ struct TrashItem: Codable {
   let Valid, UID: UInt32
 }
 struct Request: Encodable {
+  var cleanup: CleanupPolicy?
   var attachmentRoot: AttachmentStore.Identity?
   var draftOwner: String?
   var draftTimes: [Int64]?
@@ -527,6 +581,7 @@ struct Request: Encodable {
   var before: RelatedCursor?
   var checkpoints: [String: MailboxCheckpoint]?
   var inbox: InboxCursor?
+  var watchFlags: Bool?
   var inboxOnly = false
   var measureSync: Bool?
   var backgroundPoll = false
@@ -748,6 +803,33 @@ final class AttachmentStore {
     key.utf8.count == 64 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
   }
 
+  // Count each stored object once. As for previews, stay on the verified
+  // volume and never follow a replacement directory or an object symlink.
+  func allocatedBytes(profile: UUID) throws -> Int64 {
+    let dir = openat(fd, profile.uuidString, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    if dir == -1 && errno == ENOENT { return 0 }
+    guard dir >= 0 else { throw AttachmentStoreUnavailable() }
+    var info = stat()
+    guard fstat(dir, &info) == 0, info.st_dev == device, let stream = fdopendir(dir) else {
+      close(dir)
+      throw AttachmentStoreUnavailable()
+    }
+    defer { closedir(stream) }
+    var bytes: Int64 = 0
+    while true {
+      errno = 0
+      guard let item = readdir(stream) else {
+        guard errno == 0 else { throw AttachmentStoreUnavailable() }
+        return bytes
+      }
+      let key = withUnsafeBytes(of: &item.pointee.d_name) { String(cString: $0.baseAddress!.assumingMemoryBound(to: CChar.self)) }
+      guard Self.validKey(key) else { continue }
+      guard fstatat(dir, key, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_dev == device,
+            info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { throw AttachmentStoreUnavailable() }
+      bytes += info.st_blocks * 512
+    }
+  }
+
   // Open each component relative to the checked directory. A replacement
   // at the same pathname cannot redirect a preview, export or inline image.
   func read(profile: UUID, key: String) throws -> Data {
@@ -833,13 +915,18 @@ struct Locations {
     try PrivateFiles.write(Self.bindingHeader + id, to: attachmentBinding)
   }
 
-  func boundAttachmentStoreID() throws -> Data? {
+  func boundAttachmentStoreID(readOnly: Bool = false) throws -> Data? {
     var info = stat()
     if lstat(attachmentBinding.path, &info) != 0 {
       if errno == ENOENT { return nil }
       throw AttachmentStoreUnavailable()
     }
-    try PrivateFiles.protect(attachmentBinding)
+    if readOnly {
+      guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_nlink == 1,
+            info.st_mode & 0o7777 == 0o600 else { throw AttachmentStoreUnavailable() }
+    } else {
+      try PrivateFiles.protect(attachmentBinding)
+    }
     let data = try Data(contentsOf: attachmentBinding)
     if data.count == SHA256.Digest.byteCount {
       // Only the local mail tree is eligible for implicit enrollment.

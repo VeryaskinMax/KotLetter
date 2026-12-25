@@ -179,8 +179,13 @@ private struct FolderState: Decodable {
   private var migratedKeys = Set<UUID>()
   private var rotatingKeys = Set<UUID>()
   private let insertCredentials: (UUID, Credentials) throws -> Void
-  @Published var selected: UUID? { willSet { if selected != newValue { finishDraftEdits() } } }
-  @Published var folder = "Входящие"
+  @Published var selected: UUID? {
+    willSet { if selected != newValue { finishDraftEdits() } }
+    didSet { if selected != oldValue { visibleMail.stop(); visibleOffset = 0 } }
+  }
+  @Published var folder = "Входящие" {
+    didSet { if oldValue != folder { visibleMail.stop(); visibleOffset = 0 } }
+  }
   @Published var tag = ""
   @Published private(set) var unreadOnly = false
   @Published private(set) var searchScope: MailSearchScope = .profile
@@ -191,13 +196,16 @@ private struct FolderState: Decodable {
   var inDrafts: Bool { !searchesProfile && folder == "Черновики" && tag.isEmpty && !unreadOnly }
   var groupList: Bool { !searchesProfile && prefs.grouped && !unreadOnly && !inDrafts }
   @Published var importantOnly = false
-  @Published var query = ""
+  @Published var query = "" { didSet { if oldValue != query { updateVisibleMail() } } }
   @Published var page = 1
   @Published private var offlinePaths: [UUID: [String]] = [:]
   @Published var remote: [UUID: [Folder]] = [:]
   var tags: [String] { labelCounts.keys.sorted() }
   @Published private(set) var rows: [Letter] = [] {
-    didSet { pageIDs = Set(rows.lazy.flatMap(\.memberIDs)) }
+    didSet {
+      pageIDs = Set(rows.lazy.flatMap(\.memberIDs))
+      updateVisibleMail()
+    }
   }
   private(set) var pageIDs = Set<Int64>()
   @Published var thread: [Letter] = [] {
@@ -222,7 +230,7 @@ private struct FolderState: Decodable {
   @Published var total = 0
   @Published var mailCount = 0
   @Published var remaining = 0
-  @Published var listLoading = false
+  @Published var listLoading = false { didSet { if oldValue != listLoading { updateVisibleMail() } } }
   @Published var pageStatus = ""
   @Published private(set) var profileLabels: [UUID: [String: LabelInfo]] = [:]
   var labelCounts: [String: LabelInfo] { selected.flatMap { profileLabels[$0] } ?? [:] }
@@ -250,6 +258,7 @@ private struct FolderState: Decodable {
     didSet {
       guard oldValue != opened else { return }
       if (oldValue == nil) != (opened == nil) { diagnostics.activityChanged() }
+      updateVisibleMail()
       related.reset()
       if !thread.isEmpty && !thread.contains(where: { $0.id == opened }) { thread = [] }
     }
@@ -263,12 +272,14 @@ private struct FolderState: Decodable {
   @Published var moveSelection: MoveSelection?
   @Published var folderParent: String?
   @Published var purgeSelection: PurgeSelection?
-  @Published private(set) var purging = Set<UUID>()
+  @Published private(set) var purgeProgress: [UUID: PurgeProgress] = [:]
+  var purging: Dictionary<UUID, PurgeProgress>.Keys { purgeProgress.keys }
+  @Published private(set) var lastPurge: (profile: UUID, selection: UUID, result: PurgeProgress)?
   @Published var readFolder: String?
   let related = RelatedMail()
   @Published var composing = false {
     didSet {
-      if oldValue != composing { diagnostics.activityChanged() }
+      if oldValue != composing { diagnostics.activityChanged(); updateVisibleMail() }
       guard oldValue && !composing else { return }
       senderID = nil
       do {
@@ -278,7 +289,9 @@ private struct FolderState: Decodable {
     }
   }
   @Published var rulesFolder: String?
-  @Published private(set) var busy: Set<UUID> = []
+  @Published private(set) var busy: Set<UUID> = [] {
+    didSet { if let selected, busy.contains(selected) != oldValue.contains(selected) { updateVisibleMail() } }
+  }
   private var folderWaiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
   @Published private(set) var syncWorkers: [UUID: SyncWorker] = [:] {
     didSet { if oldValue.isEmpty != syncWorkers.isEmpty { diagnostics.activityChanged() } }
@@ -287,7 +300,7 @@ private struct FolderState: Decodable {
   let statuses = ProfileStatuses()
   @Published var alert: String?
   @Published var sheet: Sheet? {
-    didSet { if oldValue != sheet { diagnostics.activityChanged() } }
+    didSet { if oldValue != sheet { diagnostics.activityChanged(); updateVisibleMail() } }
   }
   @Published var settingsTab = 0
   @Published var settingsFolderProfile: UUID?
@@ -326,7 +339,9 @@ private struct FolderState: Decodable {
   private var checkingInboxOnly = Set<UUID>()
   private var sleeping = false
   private var deferredSync: [UUID: SyncTrace.Source] = [:]
-  private var flagWrites: Set<UUID> = []
+  private var flagWrites: Set<UUID> = [] {
+    didSet { if let selected, flagWrites.contains(selected) != oldValue.contains(selected) { updateVisibleMail() } }
+  }
   private var flagsChanged: Set<UUID> = []
   @Published private(set) var storageReady = false
   @Published private(set) var loadingInitialList = false
@@ -498,7 +513,58 @@ private struct FolderState: Decodable {
       }
     }
   }
+  private let visibleMail = VisibleMail()
+  private(set) var mailWindowOpen = false
+  private var visibleOffset = 0
+
+  func setMailWindowOpen(_ open: Bool) {
+    guard open != mailWindowOpen else { return }
+    mailWindowOpen = open
+    updateVisibleMail()
+  }
+
+  func visibleStart(_ index: Int) {
+    let offset = max(0, index / 32 * 32)
+    guard offset != visibleOffset else { return }
+    visibleOffset = offset
+    updateVisibleMail()
+  }
+
+  private func updateVisibleMail() {
+    guard mailWindowOpen, !sleeping, prefs.instantMail, !composing, sheet == nil,
+      !searchesProfile, !listLoading, let p = profile, p.configured, p.syncPaused != true,
+      p.needsSignIn != true, p.awaitingRecoveryResume != true, p.pendingFolderRemoval == nil,
+      !statuses.importing.contains(p.id), !busy.contains(p.id), !flagWrites.contains(p.id),
+      var request = inboxNotifications.visibleRequest(p.id, endpoint: p.imap)
+    else { visibleMail.stop(); return }
+    let selection = VisiblePage(profile: p.id, folder: folder, rows: rows, offset: visibleOffset, opened: opened)
+    request.profile = p.id.uuidString
+    request.root = paths.root.path
+    request.folder = folder
+    request.ids = selection.ids
+    visibleMail.follow(selection, request: request, model: self)
+  }
+
+  func refreshVisibleFlags(_ id: UUID) async {
+    guard selected == id, let p = profile, !busy.contains(id) else { return }
+    await refreshOpenFlags(p)
+    if selected == id && !busy.contains(id) { await refresh() }
+  }
+
+  private func refreshOpenFlags(_ p: Profile) async {
+    guard selected == p.id, !searchesProfile, !composing else { return }
+    // readMessage does not mark a message read. Keep the current HTML,
+    // attachments, scroll position and partially expanded conversation.
+    if let source = opened, let updated = try? await localMessage(source, in: p),
+      selected == p.id, opened == source, !flagWrites.contains(p.id),
+      let i = thread.firstIndex(where: { $0.id == source }) {
+      if thread[i].Seen != updated.Seen { thread[i].Seen = updated.Seen }
+      if thread[i].Flagged != updated.Flagged { thread[i].Flagged = updated.Flagged }
+    }
+  }
+
   func suspendNotifications() {
+    visibleMail.stop()
     sleeping = true
     pendingInbox.removeAll()
     inboxNotifications.stopAll()
@@ -510,11 +576,13 @@ private struct FolderState: Decodable {
     }
   }
   func notificationPreferenceChanged() {
+    visibleMail.stop()
     pendingInbox.removeAll()
     inboxNotifications.stopAll()
     if prefs.instantMail && !sleeping { resumeNotifications(source: .edit) }
   }
   private func stopNotifications(_ id: UUID) {
+    if visibleMail.page?.profile == id { visibleMail.stop() }
     pendingInbox.remove(id)
     inboxNotifications.stop(id)
   }
@@ -829,7 +897,7 @@ private struct FolderState: Decodable {
     let base = paths.root.appendingPathComponent("mail")
     let files =
       [paths.settings.appendingPathComponent(p.id.uuidString)]
-      + [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".lock"].map {
+      + [".sqlite", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".lock", ".gmail-check"].map {
         base.appendingPathComponent(p.id.uuidString + $0)
       }
     for f in files {
@@ -950,7 +1018,11 @@ private struct FolderState: Decodable {
     r.secret = try credentials.secret(smtp: sending, for: p)
     return r
   }
-  func call<T: Decodable & Sendable>(_ r: Request, _ type: T.Type, worker: SyncWorker? = nil) async throws -> T {
+  func call<T: Decodable & Sendable>(
+    _ r: Request, _ type: T.Type, worker: SyncWorker? = nil,
+    retry: @escaping @MainActor (SyncDiagnostic) -> Void = { _ in },
+    progress: @escaping @MainActor (ProgressEvent) -> Void = { _ in }
+  ) async throws -> T {
     inFlight += 1
     let id = UUID(uuidString: r.profile)
     if let id { profileCalls[id, default: 0] += 1 }
@@ -958,7 +1030,7 @@ private struct FolderState: Decodable {
       inFlight -= 1
       if let id { profileCalls[id, default: 0] -= 1 }
     }
-    return try await Bridge.call(r, as: type, worker: worker)
+    return try await Bridge.call(r, as: type, worker: worker, retry: retry, progress: progress)
   }
   func loadFolders(_ p: Profile) async {
     do {
@@ -1041,6 +1113,7 @@ private struct FolderState: Decodable {
     extending = false
     pendingReveal = nil
     scrollTarget = nil
+    visibleOffset = 0
     listRevision += 1
     navigation += 1
     generation += 1
@@ -1482,12 +1555,16 @@ private struct FolderState: Decodable {
   func purge(_ selection: PurgeSelection) {
     let original = selection.profile
     let id = original.id
-    guard !selection.items.isEmpty, purging.insert(id).inserted else { return }
+    guard !selection.items.isEmpty, !purging.contains(id) else { return }
+    let trace = SyncTrace(original, source: .purge)
+    if lastPurge?.profile == id { lastPurge = nil }
+    purgeProgress[id] = PurgeProgress(Stage: busy.contains(id) ? .waiting : .preparing, Total: selection.items.count)
+    diagnostics.report(trace, .purgeStarted, purge: purgeProgress[id])
     let revision = listRevision, previousSelection = checked
     Task {
       await acquireFolderEdit(id)
       defer {
-        purging.remove(id)
+        purgeProgress[id] = nil
         finishProfileOperation(id)
       }
       do {
@@ -1496,11 +1573,18 @@ private struct FolderState: Decodable {
           p.key == original.key, p.address == original.address, p.imap == original.imap,
           p.pendingFolderRemoval == nil
         else { throw Failure(L("profileSettingsHaveChangedCheckTrash")) }
+        purgeProgress[id]?.Stage = .preparing
         var r = try await network("purge", p)
         // Never expand a confirmed selection to include mail received while waiting.
         r.trash = selection.items
         syncCheckpoints[id] = nil
-        guard try await call(r, Bool.self) else { throw Failure(L("couldNotDeleteMessagesFromTrash")) }
+        let success = try await call(r, Bool.self, retry: { detail in
+          self.diagnostics.report(trace, .purgeRetry, detail: detail, purge: self.purgeProgress[id])
+        }, progress: { event in
+          if let update = event.Purge { self.purgeProgress[id] = update }
+        })
+        guard success else { throw Failure(L("couldNotDeleteMessagesFromTrash")) }
+        diagnostics.report(trace, .purgeSucceeded, purge: purgeProgress[id])
         requestSync(p)
         if selected == id {
           let ids = Set(selection.items.map(\.ID))
@@ -1514,7 +1598,27 @@ private struct FolderState: Decodable {
           if !composing, let opened, ids.contains(opened) { self.opened = nil }
           await refresh()
         }
-      } catch { alert = error.localizedDescription }
+        if var result = purgeProgress[id], result.remaining == 0 {
+          result.Stage = .done
+          lastPurge = (id, selection.id, result)
+          let token = selection.id
+          Task {
+            try? await Task.sleep(for: .seconds(5))
+            if lastPurge?.selection == token { lastPurge = nil }
+          }
+        }
+      } catch {
+        let detail = SyncDiagnostic.classify(error, fallback: .worker)
+        let state = purgeProgress[id]
+        diagnostics.report(trace, .purgeFailed, detail: detail, purge: state)
+        let message = state?.failure(error, detail: detail, endpoint: original.imap) ?? error.localizedDescription
+        alert = original.displayName + "\n" + message
+        // Show already committed batches even on a paused profile. Never
+        // issue another destructive request to resolve an uncertain batch.
+        if selected == id, let state, state.Deleted > 0 || state.InFlight > 0 {
+          await refresh()
+        }
+      }
     }
   }
   // Keep the reservation during handoff: neither a timer tick nor a follow-up
@@ -1602,6 +1706,7 @@ private struct FolderState: Decodable {
         r.move = move
         stage = .worker
         r.inboxOnly = inboxOnly
+        if !inboxOnly && move == nil { r.cleanup = prefs.cleanup }
         r.retrySkipped = !scheduled && !inboxOnly && (source == .manual || source == .manualAll)
         r.backgroundPoll = source == .timer && !statuses.importing.contains(p.id)
         if let end = diagnostics.end, end > Date() { r.measureSync = true }
@@ -1669,7 +1774,8 @@ private struct FolderState: Decodable {
           prefs.profiles.first(where: { $0.id == p.id })?.syncPaused != true {
           let listener = SyncTrace(p, source: .idle)
           inboxNotifications.afterFullCheck(p.id, request: r, cursor: lastProgress?.Inbox,
-            report: { [weak diagnostics = self.diagnostics] event, detail in diagnostics?.report(listener, event, detail: detail) }
+            report: { [weak diagnostics = self.diagnostics] event, detail in diagnostics?.report(listener, event, detail: detail) },
+            activity: { [weak self, id = p.id] in self?.visibleMail.wake(id) }
           ) { [weak self, id = p.id] in
             self?.inboxChanged(id)
           }
@@ -1678,8 +1784,10 @@ private struct FolderState: Decodable {
           L("checkedAt") + Date().mailDate(date: .omitted, time: .shortened)
           + (lastProgress.map { "\n" + $0.loadedDescription } ?? "")
         succeeded = true
-        // Avoid spawning two readers and restarting an active search on every idle tick.
-        if scheduled && reuse && lastProgress?.Unchanged == true && remote[p.id] != nil
+        // A visible worker may have committed just before this sync stopped it,
+        // without its UI update being delivered. Unchanged refers to SQLite.
+        let followingList = mailWindowOpen && selected == p.id && prefs.instantMail && !searchesProfile
+        if scheduled && !followingList && source != .visibleChange && reuse && lastProgress?.Unchanged == true && remote[p.id] != nil
           && !statuses.importing.contains(p.id) && deferredSync[p.id] == nil
           && !listLoading && !extending && pageStatus.isEmpty
           && prefs.profiles.first(where: { $0.id == p.id })?.syncPaused != true {
@@ -1701,7 +1809,13 @@ private struct FolderState: Decodable {
         if selected == p.id { await refresh(); listLoading = false; pageStatus = "" }
         return false
       }
+      let previousFolder = selected == p.id && localFolders.contains(folder) ? folder : nil
       await loadFolders(p)
+      if selected == p.id, previousFolder == folder, !localFolders.contains(folder),
+        !composing, sheet == nil, checked.isEmpty, query.isEmpty, tag.isEmpty {
+        choose(p, "Входящие")
+      }
+      if mailWindowOpen && prefs.instantMail { await refreshOpenFlags(p) }
       if selected != p.id && !searchesAll { await refreshUnread(p) }
       if selected == p.id || searchesAll {
         await refresh()

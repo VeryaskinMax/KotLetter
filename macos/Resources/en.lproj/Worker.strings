@@ -149,3 +149,4 @@
 "Письмо больше 128 МиБ. Откройте его на сайте почтового сервиса." = "This message exceeds 128 MiB. Open it in webmail.";
 "Превышен лимит текста или числа частей письма" = "This message exceeds the text or part count limit";
 "Подключите и подтвердите исходное хранилище вложений." = "Connect and confirm the original attachment drive.";
+"Сервер открыл папку только для чтения." = "The server opened the folder in read-only mode.";

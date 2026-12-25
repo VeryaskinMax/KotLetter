@@ -338,24 +338,10 @@ struct ComposePanel: View {
     let sentKey = m.draftKey
     issue = ""
     sending = true
-    m.sendingDrafts.insert(url)
     Task {
-      defer { m.sendingDrafts.remove(url); sending = false }
+      defer { sending = false }
       do {
-        var r = try await m.network("send", p)
-        r.draft = sentDraft
-        r.draftKey = sentKey
-        r.draftDigest = try sentDraft.submissionDigest()
-        guard try await m.call(r, Bool.self) else {
-          issue = L("sendingCouldNotBeConfirmed")
-          return
-        }
-        m.sentNoticeText = L("messageSentSuccessfully")
-        m.sentNotice = UUID()
-        m.finishSentDraft(p, key: sentKey, digest: r.draftDigest ?? "")
-        m.statuses[p.id] = L("messageSentACopyWasSaved")
-        if m.selected == p.id { await m.refresh() }
-        m.requestSync(p, source: .afterSend)
+        try await m.submitSavedDraft(sentDraft, key: sentKey, profile: p)
       } catch {
         await m.reloadPendingSent(p)
         if !awaitingConfirmation { issue = error.localizedDescription }

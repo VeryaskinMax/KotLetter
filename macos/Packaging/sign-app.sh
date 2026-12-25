@@ -6,6 +6,7 @@ set -eu
 action=$1
 app=$2
 worker="$app/Contents/MacOS/kotletter-mail"
+transfer="$app/Contents/MacOS/kotletter-transfer"
 . "$(dirname "$0")/identity.sh"
 vault="$app/Contents/XPCServices/KotLetterVault.xpc"
 
@@ -13,7 +14,7 @@ vault="$app/Contents/XPCServices/KotLetterVault.xpc"
 case "$action" in
   sign)
     # Sign inside out. Never re-sign the embedded Vault as part of the outer bundle.
-    for target in "$worker" "$app"; do
+    for target in "$worker" "$transfer" "$app"; do
       /usr/bin/codesign --force --options runtime --timestamp=none --sign "$identity" "$target" || {
         echo "Не удалось подписать KotLetter. Проверьте сертификат и доступ к ключу подписи." >&2
         exit 1
@@ -29,6 +30,10 @@ if [ "$identity" != - ]; then
     /usr/bin/codesign --verify --strict -R="identifier \"$2\" and certificate leaf = H\"$identity\"" "$1"
   }
   verify_signer "$worker" kotletter-mail
+  # Previous releases predate the optional transfer component.
+  if [ "$action" = sign ] || [ -e "$transfer" ]; then
+    verify_signer "$transfer" kotletter-transfer
+  fi
   verify_signer "$app" ru.kotletter.desktop
   if plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
     helper="$app/Contents/Helpers/KotLetterUpdater.app"

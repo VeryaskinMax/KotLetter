@@ -1,0 +1,13 @@
+<resources>
+    <string name="scanner_title">Transfer from computer</string>
+    <string name="scanner_guide">Connect both devices to the same local network. In KotLetter on your computer, open Settings → Transfer to Android and show the QR code.</string>
+    <string name="scanner_camera">Scan QR code</string>
+    <string name="scanner_pick">Choose QR image</string>
+    <string name="scanner_active">Fit the entire QR code inside the camera preview.</string>
+    <string name="scanner_stop">Stop camera</string>
+    <string name="scanner_permission">Allow camera access to scan the code, or choose a QR image.</string>
+    <string name="scanner_unavailable">Camera unavailable. Try again or choose a QR image.</string>
+    <string name="scanner_reading">Reading QR image…</string>
+    <string name="scanner_invalid">Could not read a KotLetter transfer code. Use the complete QR code shown on your computer.</string>
+    <string name="scanner_image_error">Could not open the image. Choose a local PNG or JPEG file up to 8 MB.</string>
+</resources>

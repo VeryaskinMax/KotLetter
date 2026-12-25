@@ -1,0 +1,11 @@
+<resources>
+    <string name="threads_enabled">Группировать письма в цепочки</string>
+    <string name="threads_hint">В папке показано последнее письмо каждой переписки. Нажмите на число рядом с отправителем, чтобы увидеть все ответы. Действия в списке применяются к письмам цепочки в этой папке, при чтении — к открытому письму.</string>
+    <string name="threads_count">Писем в цепочке %1$d</string>
+    <string name="threads_list">Письма в цепочке</string>
+    <string name="threads_position">%1$d из %2$d</string>
+    <string name="threads_reply">Ответ на письмо %1$d</string>
+    <string name="threads_to">Кому %1$s</string>
+    <string name="threads_active">Открыто</string>
+    <string name="threads_info">Открытие цепочки не отмечает остальные письма прочитанными.</string>
+</resources>

@@ -1,4 +1,11 @@
-# KotLetter 1.2.6
+# KotLetter 1.3.0
+
+- First public Android release for ARM64 phones running Android 8.0 or later. Read mail offline, search across accounts, manage folders and rules, write rich text replies and preview attachments.
+- Set up Android over local Wi-Fi by scanning a QR code in Mac settings. Select profiles, folder mappings and rules. Authorize password transfer separately or sign in later.
+- Mac and Android share the Go mail core. Send messages while syncing and see read status, stars and moves across devices sooner.
+- Check local storage usage in Diagnostics and configure how long to keep messages in Spam and Trash.
+
+## KotLetter 1.2.6
 
 - Closing the main window with the red button or ⌘W keeps KotLetter running in the Dock. Active profiles continue to sync. Click the Dock icon to reopen the window or press ⌘Q to quit.
 

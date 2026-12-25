@@ -218,6 +218,13 @@ import AppKit
     m.sync(b)
     try await waitUntil { m.statuses[b.id]?.contains(L("downloadedOf", 4, 20)) == true }
     let worker = m.syncWorkers[b.id]!
+    precondition(m.settingsActivity(b.id) == L("profileSyncing") && m.settingsActivity(a.id) == nil)
+    let entry = try m.credentialsForEditing(b)
+    precondition(!entry.missing && entry.value.imap.login == "anna")
+    do {
+      try m.delete(b)
+      preconditionFailure("Cannot delete a syncing profile")
+    } catch { precondition(error.localizedDescription == L("waitForMailOperationsToFinish")) }
     try await m.addFolder(b, name: "Parent", parent: nil)
     try await m.addFolder(b, name: "Child", parent: "Parent")
     try await m.renameFolder(b, path: "Parent", to: "Renamed")
@@ -241,6 +248,12 @@ import AppKit
     print("PASS completion preserves local changes and another profile keeps syncing")
     m.pauseSync(b)
     try await waitUntil { !m.busy.contains(b.id) }
+    precondition(m.settingsActivity(b.id) == nil)
+    await m.acquireFolderEdit(b.id)
+    precondition(m.settingsActivity(b.id) == L("profileBusy"))
+    m.finishProfileOperation(b.id)
+    precondition(m.settingsActivity(b.id) == nil)
+    print("PASS profile settings remain readable during sync and follow reservation changes")
     let paused = m.prefs.profiles.first { $0.id == b.id }!
     precondition(paused.syncPaused == true && paused.displayFolder("Parent") == "Renamed")
     precondition(m.folderTree(paused).parents["Parent"] == "Входящие")
@@ -285,6 +298,8 @@ import AppKit
     m.purge(purge)
     m.purge(purge)
     precondition(m.purging.contains(bin.id))
+    precondition(m.purgeProgress[bin.id]?.Stage == .waiting && m.purgeProgress[bin.id]?.remaining == 1)
+    precondition(m.settingsActivity(bin.id) == L("profileSyncing"))
     m.selected = a.id
     m.folder = "Входящие"
     m.checked = [42]
@@ -305,13 +320,25 @@ import AppKit
     m.purgeSelection = nil
     precondition(confirmed.items.count == 1 && confirmed.items[0].ID == items[0].ID)
     m.purge(confirmed)
+    try await waitUntil { m.purgeProgress[bin.id]?.InFlight == 1 }
+    precondition(m.purgeProgress[bin.id]?.Deleted == 0 && m.purgeProgress[bin.id]?.Stage == .deleting)
+    precondition(m.settingsActivity(bin.id) == L("deletingTrash"))
     try await waitUntil { !m.purging.contains(bin.id) }
+    precondition(m.lastPurge?.selection == confirmed.id && m.lastPurge?.result.Stage == .done)
+    precondition(m.lastPurge?.result.Deleted == 1 && m.lastPurge?.result.remaining == 0)
     precondition(m.checked.isEmpty && m.syncWorkers[bin.id] == nil && m.alert == nil)
     print("PASS only trash IDs confirmed, no hidden selection or restart while paused")
 
     m.purge(PurgeSelection(profile: c, items: items))
+    try await waitUntil { m.purgeProgress[c.id]?.Stage == .retry }
+    precondition(m.purgeProgress[c.id]?.RetrySeconds == 3 && m.purgeProgress[c.id]?.Deleted == 0)
     try await waitUntil { !m.purging.contains(c.id) }
-    precondition(!m.busy.contains(c.id) && m.alert != nil)
+    precondition(!m.busy.contains(c.id) && m.alert?.contains(L("purgeDialTimeout", c.imap.host, c.imap.port, 2)) == true)
+    let partial = PurgeProgress(Stage: .deleting, Total: 503, Deleted: 250, Skipped: 1, InFlight: 250)
+    precondition(partial.remaining == 252)
+    let failure = partial.failure(Failure("test"), detail: .init(stage: .purge, reason: .disconnected), endpoint: c.imap)
+    precondition(failure == L("purgeUncertain", 250, 503, 250, "test"))
+    print("PASS trash waiting, batch progress, success, timeout and partial failure")
     m.alert = nil
     var changed = bin
     changed.imap.host = "changed.example.test"

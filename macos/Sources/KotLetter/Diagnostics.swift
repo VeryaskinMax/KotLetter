@@ -152,10 +152,11 @@ struct DiagnosticSample: Codable {
 // the mailbox address is retained by a long-lived IDLE observer.
 struct SyncTrace {
   enum Source: String, Encodable {
-    case startup, timer, inboxChange, idleFallback, afterSend, manual, manualAll, resume, wake, edit, page, idle
+    case startup, timer, inboxChange, visibleChange, idleFallback, afterSend, manual, manualAll, resume, wake, edit, page, idle, purge
   }
   enum Event: String, Encodable {
     case syncRetry, syncFailed, syncSucceeded, syncRecovered
+    case purgeStarted, purgeRetry, purgeFailed, purgeSucceeded
     case idleReady, idleRenewed, idleChange, idleFailed, idleRetry, idleUnsupported, idlePollDeferred
   }
   let id: UUID
@@ -185,6 +186,10 @@ struct SyncTrace {
     let inboxOnly: Bool?
     let detail: SyncDiagnostic?
     var timings: SyncTimings?
+    var purgeDeleted: Int?
+    var purgeTotal: Int?
+    var purgeSkipped: Int?
+    var purgeInFlight: Int?
   }
 
   func entry(_ event: Event, detail: SyncDiagnostic?) -> Entry {
@@ -316,13 +321,17 @@ struct DiagnosticLog {
   }
 
   func report(_ trace: SyncTrace, _ event: SyncTrace.Event, detail: SyncDiagnostic? = nil,
-              timings: SyncTimings? = nil) {
+              timings: SyncTimings? = nil, purge: PurgeProgress? = nil) {
     guard let end, Date() < end, let log else { return }
     if event == .syncFailed { awaitingRecovery.insert(trace.id) }
     let recovered = event == .syncSucceeded && awaitingRecovery.remove(trace.id) != nil
     do {
       var entry = trace.entry(recovered ? .syncRecovered : event, detail: detail)
       if let timings, !timings.rows.isEmpty { entry.timings = timings }
+      entry.purgeDeleted = purge?.Deleted
+      entry.purgeTotal = purge?.Total
+      entry.purgeSkipped = purge?.Skipped
+      entry.purgeInFlight = purge?.InFlight
       try log.write(entry)
     } catch {
       eventWriteFailed = true
@@ -417,35 +426,88 @@ struct DiagnosticsPanel: View {
         Button(L("about")) { ReleaseInfo.showAbout() }.modifier(HandCursor())
       }
       Divider()
-      Text(L("storageCheck")).font(.headline)
-      Text(L("kotletterBacksUpSettingsRulesAnd"))
-        .font(.callout).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)
-      HStack {
-        Button(L("checkMailDatabases")) {
-          checking = true
-          message = L("checkingDatabases")
-          let profiles = model.prefs.profiles, paths = model.paths
-          Task {
-            do {
-              let n = try await Task.detached(priority: .utility) { try paths.checkDatabases(profiles) }.value
-              message = n == 0 ? L("thereAreNoMailDatabasesYet") : L("databasesCheckedNoErrorsFound", n)
-            } catch { message = error.localizedDescription }
-            checking = false
-          }
-        }.disabled(checking).modifier(HandCursor()).accessibilityIdentifier("check-storage")
-        Button(L("openBackups")) { NSWorkspace.shared.open(model.paths.backups) }
-          .modifier(HandCursor())
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          MailUsagePanel(paths: model.paths, profiles: model.prefs.profiles)
+            .id(model.prefs.profiles.map(\.id))
+          Divider()
+          storageCheck
+          Divider()
+          MeasurementPanel(diagnostics: model.diagnostics)
+        }.padding(3).frame(maxWidth: .infinity, alignment: .leading)
       }
-      if !message.isEmpty { Text(message).font(.caption) }
-      Divider()
-      MeasurementPanel(diagnostics: model.diagnostics)
-      Spacer()
       HStack {
         Spacer()
         Button(L("done")) { model.sheet = nil }.buttonStyle(.borderedProminent).modifier(HandCursor())
           .dialogKey()
       }
     }.padding(3).frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder private var storageCheck: some View {
+    Text(L("storageCheck")).font(.headline)
+    Text(L("kotletterBacksUpSettingsRulesAnd"))
+      .font(.callout).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)
+    HStack {
+      Button(L("checkMailDatabases")) {
+        checking = true
+        message = L("checkingDatabases")
+        let profiles = model.prefs.profiles, paths = model.paths
+        Task {
+          do {
+            let n = try await Task.detached(priority: .utility) { try paths.checkDatabases(profiles) }.value
+            message = n == 0 ? L("thereAreNoMailDatabasesYet") : L("databasesCheckedNoErrorsFound", n)
+          } catch { message = error.localizedDescription }
+          checking = false
+        }
+      }.disabled(checking).modifier(HandCursor()).accessibilityIdentifier("check-storage")
+      Button(L("openBackups")) { NSWorkspace.shared.open(model.paths.backups) }
+        .modifier(HandCursor())
+    }
+    if !message.isEmpty { Text(message).font(.caption) }
+  }
+}
+
+private struct MailUsagePanel: View {
+  let paths: Locations
+  let profiles: [Profile]
+  @ViewState private var rows: [MailUsage]?
+  @ViewState private var refresh = 0
+
+  private func summary(_ usage: MailUsage) -> String {
+    let count = usage.messages.map { MailStyle.count($0, .email, grouped: true) } ?? L("mailUsageCountUnknown")
+    let size = usage.bytes.map { $0.formatted(.byteCount(style: .file).locale(AppLanguage.current.locale)) }
+      ?? L("mailUsageSizeUnknown")
+    return L("mailUsageSummary", count, size)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text(L("mailUsageTitle")).font(.headline)
+        Spacer()
+        Button(L("mailUsageRefresh")) { rows = nil; refresh += 1 }
+          .disabled(rows == nil).modifier(HandCursor())
+      }
+      if let rows {
+        Text(summary(.total(rows))).font(.title3.bold()).accessibilityIdentifier("mail-usage-total")
+        ForEach(Array(zip(profiles, rows)), id: \.0.id) { profile, usage in
+          HStack {
+            Text(profile.displayName).lineLimit(1).truncationMode(.middle).help(profile.address)
+            Spacer()
+            Text(summary(usage)).monospacedDigit().layoutPriority(1)
+          }
+        }
+        Text(L("mailUsageNote")).font(.callout).foregroundStyle(MailStyle.muted)
+          .fixedSize(horizontal: false, vertical: true)
+      } else {
+        Text(L("mailUsageLoading")).foregroundStyle(MailStyle.muted)
+      }
+    }.task(id: refresh) {
+      let ids = profiles.map(\.id), locations = paths
+      let result = await Task.detached(priority: .utility) { locations.mailUsage(ids) }.value
+      if !Task.isCancelled { rows = result }
+    }
   }
 }
 

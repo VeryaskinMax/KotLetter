@@ -1,0 +1,14 @@
+<resources>
+    <string name="privacy_images">Изображения в письмах</string>
+    <string name="privacy_always">Всегда загружать изображения</string>
+    <string name="privacy_ask">Загружать по запросу</string>
+    <string name="privacy_never">Никогда не загружать</string>
+    <string name="privacy_explain">При загрузке изображения с сайта отправитель может узнать об открытии письма. Встроенные картинки и вложения доступны при любом выборе.</string>
+    <string name="privacy_logos">Загружать логотипы отправителей из интернета</string>
+    <string name="privacy_logos_explain">Сайты почтовых доменов могут узнать ваш IP-адрес и время запроса. Сохранённые значки доступны без интернета. Отключение логотипов или выбор «Никогда не загружать» очищает кеш.</string>
+    <string name="privacy_previous">Прежние разрешения для отправителей</string>
+    <string name="privacy_once">В режиме «Загружать по запросу» вы решаете отдельно для каждого письма. Разрешение действует до закрытия письма.</string>
+    <string name="privacy_no_previous">На этом устройстве прежних разрешений нет.</string>
+    <string name="privacy_show">Показать изображения</string>
+    <string name="privacy_unavailable">Часть внешних изображений недоступна.</string>
+</resources>

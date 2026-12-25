@@ -1,0 +1,9 @@
+<resources>
+    <string name="cleanup_title">Автоочистка папок</string>
+    <string name="cleanup_spam">Переместить спам в корзину через (дней)</string>
+    <string name="cleanup_trash">Удалить из корзины через (дней)</string>
+    <string name="cleanup_help">0 — выключено. Для всех профилей на этом устройстве. Срок начинается с первой полной проверки, когда письмо замечено в папке. Изменение срока запускает отсчёт заново. Письма из корзины удаляются безвозвратно и на сервере. Изменения вступают в силу со следующей проверки.</string>
+    <string name="cleanup_range">Введите целое число от 0 до 3650.</string>
+    <string name="cleanup_off">Выключено</string>
+    <string name="cleanup_summary">Спам · %1$d дн.   Корзина · %2$d дн.</string>
+</resources>

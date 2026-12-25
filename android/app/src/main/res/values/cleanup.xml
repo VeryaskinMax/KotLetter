@@ -1,0 +1,9 @@
+<resources>
+    <string name="cleanup_title">Automatic cleanup</string>
+    <string name="cleanup_spam">Move spam to Trash after (days)</string>
+    <string name="cleanup_trash">Delete from Trash after (days)</string>
+    <string name="cleanup_help">0 turns a rule off. Applies to all profiles on this device. Time starts at the first full sync that sees the message in the folder. Changing a period restarts its timer. Deletion from Trash is permanent on the server too. Changes take effect at the next sync.</string>
+    <string name="cleanup_range">Enter a whole number from 0 to 3650.</string>
+    <string name="cleanup_off">Off</string>
+    <string name="cleanup_summary">Spam · %1$d d   Trash · %2$d d</string>
+</resources>

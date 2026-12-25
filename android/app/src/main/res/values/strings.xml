@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name" translatable="false">KotLetter</string>
+    <string name="launcher_name" translatable="false">KotLetter</string>
+    <string name="demo">Demo</string>
+    <string name="all">All</string>
+    <string name="unread">Unread</string>
+    <string name="important">Important</string>
+    <string name="unread_count">Unread messages %1$d</string>
+    <string name="search">Search mail</string>
+    <string name="clear">Clear search</string>
+    <string name="back">Back</string>
+    <string name="flag">Mark as important</string>
+    <string name="unflag">Unmark as important</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="unread_message">Unread</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="no_mail">No messages yet</string>
+    <string name="new_above">↑ New mail</string>
+    <string name="no_results">No messages found</string>
+    <string name="no_unread">All messages have been read</string>
+    <string name="no_important">No important messages yet</string>
+    <string name="show_all">Show all messages</string>
+    <string name="loading">Loading messages…</string>
+    <string name="failure">Could not read local mail</string>
+    <string name="retry">Try again</string>
+    <string name="demo_title">Demo mailbox</string>
+    <string name="demo_info">This mailbox contains sample messages. You can search, open, and star them. Changes are saved only on this device.</string>
+    <string name="close">Got it</string>
+</resources>
