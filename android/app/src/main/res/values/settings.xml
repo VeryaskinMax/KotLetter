@@ -43,8 +43,6 @@
     <string name="settings_failed_smtp">Could not verify SMTP. Your outgoing mail settings are unchanged.</string>
     <string name="settings_invalid_smtp">Check the sender address, server name, and port (1–65535). The signature can contain up to 4,096 characters.</string>
     <string name="settings_trust">Do you trust this server?</string>
-    <string name="settings_smtp_port_detail">Port %1$d · TLS</string>
-    <string name="settings_consent">KotLetter will send your username and saved incoming mail password to this server over a secure connection. Verify the server address with your provider. KotLetter will save the settings after a successful sign-in. No mail will be sent.</string>
     <string name="settings_from_warning">Your new sender address is %1$s. Check the From field before sending previously saved drafts.</string>
     <string name="settings_confirm">Verify server</string>
     <string name="mail_usage_title">Mail on this device</string>

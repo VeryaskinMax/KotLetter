@@ -242,7 +242,12 @@ internal fun MailDialog(
     val configuration = LocalConfiguration.current
     val resources = LocalResources.current
     val density = LocalDensity.current
+    val privacy = (androidx.activity.compose.LocalActivity.current as? MainActivity)?.appLock
     Dialog(onDismissRequest, properties) {
+        val dialog = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        if (privacy != null && dialog != null) DisposableEffect(privacy, dialog) {
+            onDispose(privacy.track(dialog))
+        }
         CompositionLocalProvider(
             LocalContext provides context,
             LocalConfiguration provides configuration,

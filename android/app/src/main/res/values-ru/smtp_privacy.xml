@@ -1,0 +1,17 @@
+<resources>
+    <string name="smtp_before">Прежний сервер SMTP</string>
+    <string name="smtp_after">Новые параметры SMTP</string>
+    <string name="smtp_unset">Не настроен</string>
+    <string name="smtp_reenter_shared">Сверьте сервер SMTP и логин, затем повторно введите пароль IMAP. KotLetter использует его для входа на новый сервер SMTP по защищённому соединению. Письма отправляться не будут.</string>
+    <string name="smtp_reenter_separate">Сверьте сервер SMTP и логин. Введите пароль этого сервера SMTP для входа по защищённому соединению. Письма отправляться не будут.</string>
+    <string name="smtp_shared_mismatch">Для IMAP и SMTP используется один пароль. Проверьте пароль или измените его в разделе «Почтовые профили».</string>
+    <string name="smtp_next_step">На следующем экране подтвердите новые параметры и введите пароль заново.</string>
+    <string name="cleanup_new_profiles">Автоочистка действует и для новых профилей.</string>
+    <string name="cleanup_new_spam">Спам переместится в корзину через %1$d дн.</string>
+    <string name="cleanup_new_trash">Письма из корзины удалятся с сервера безвозвратно через %1$d дн.</string>
+    <string name="import_privacy_local">Телефон сохранит более строгие настройки, пока вы отдельно не разрешите изменения для всех профилей.</string>
+    <string name="import_privacy_always">Разрешить автоматическую загрузку внешних изображений</string>
+    <string name="import_privacy_ask">Разрешить загрузку внешних изображений по запросу</string>
+    <string name="import_privacy_logos">Разрешить загрузку логотипов отправителей из интернета</string>
+    <string name="import_preview_expired">Для защиты данных проверка переноса закрылась через две минуты в фоне. Изменения не сохранены. Начните перенос заново или продолжите отложенную настройку.</string>
+</resources>

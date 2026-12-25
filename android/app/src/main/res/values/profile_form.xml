@@ -34,8 +34,6 @@
     <string name="profile_form_smtp_password">SMTP password</string>
     <string name="profile_form_smtp_hint">Outgoing mail uses the username %1$s and %2$s encryption. To change your sign-in details, edit the profile.</string>
     <string name="profile_form_later">Set up sending later</string>
-    <string name="profile_form_use_editor">To change the server when using a separate password, open Edit profile.</string>
-    <string name="profile_form_port_security">Port %1$d · %2$s</string>
     <string name="profile_form_incoming_login">IMAP password</string>
     <string name="profile_form_shared">Use IMAP password</string>
     <string name="profile_form_app_password">App password</string>

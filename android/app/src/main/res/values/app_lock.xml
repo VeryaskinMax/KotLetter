@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_lock_access">App access</string>
+    <string name="app_lock_setting">Lock KotLetter</string>
+    <string name="app_lock_title">KotLetter is locked</string>
+    <string name="app_lock_open">Unlock KotLetter</string>
+    <string name="app_lock_enable">Turn on app lock</string>
+    <string name="app_lock_disable">Turn off app lock</string>
+    <string name="app_lock_help">Use biometrics or your device screen lock to open KotLetter. Background sync continues while the app is locked.</string>
+    <string name="app_lock_help_legacy">Use your device screen lock to open KotLetter. Background sync continues while the app is locked.</string>
+    <string name="app_lock_setup">Set a PIN, pattern or password in Android settings first, then try again.</string>
+    <string name="app_lock_unavailable">Cannot open device authentication. Try again.</string>
+    <string name="app_lock_cancelled">Authentication was not completed. Try again.</string>
+    <string name="app_lock_delay">Lock after leaving the app</string>
+    <string name="app_lock_now">Immediately</string>
+    <string name="app_lock_thirty">After 30 seconds</string>
+    <string name="app_lock_minute">After 1 minute</string>
+    <string name="app_lock_five">After 5 minutes</string>
+    <string name="app_lock_notifications">App lock hides message details and quick actions in notifications. After turning off app lock, you can enable previews again in each profile.</string>
+    <string name="app_lock_new_mail">New message</string>
+    <string name="app_lock_screenshots">Block screenshots and screen recording</string>
+    <string name="app_lock_screenshot_hint">KotLetter always protects visible passwords and pairing codes.</string>
+    <string name="app_lock_recents">On this version of Android, app lock also blocks screenshots to hide mail in recent apps.</string>
+</resources>

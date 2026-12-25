@@ -48,6 +48,7 @@ internal val notificationReads = MutableSharedFlow<String>(extraBufferCapacity =
 class ReadMailReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
+        if (app.appLockEnabled() || app.getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         val request = intent.mailRequest(app)?.takeIf { it.command == MailCommand.READ } ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
@@ -60,7 +61,7 @@ class ReadMailReceiver : BroadcastReceiver() {
                     check(request.current(app) && AccountStore(app).load(profile) != null)
                     val box = Bridge.openAccount(app.filesDir.absolutePath, profile)
                     box.arrival(ref.valid, ref.uid, ref.id)
-                    check(request.current(app))
+                    check(!app.appLockEnabled() && request.current(app))
                     box.setSeen(ref.id, true)
                 }
                 MailNotifications.dismiss(app, profile, ref.id)

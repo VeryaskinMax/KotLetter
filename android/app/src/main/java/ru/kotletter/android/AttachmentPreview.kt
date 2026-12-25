@@ -1,9 +1,6 @@
 package ru.kotletter.android
 
 import android.graphics.Bitmap
-import androidx.core.graphics.createBitmap
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -27,7 +24,6 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.InputStream
 
 internal enum class PreviewKind { IMAGE, PDF, TEXT }
@@ -53,36 +49,6 @@ internal fun previewKind(name: String, media: String = ""): PreviewKind? {
     }
 }
 
-// PdfRenderer requires a seekable descriptor. Unlink the private scratch file
-// before copying any bytes so even a killed process leaves no readable copy.
-private fun openPdf(cache: File, open: () -> InputStream): PdfRenderer {
-    val temp = File.createTempFile("preview-", ".pdf", cache)
-    try {
-        val descriptor = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
-        try {
-            temp.outputStream().use { output ->
-                check(temp.delete())
-                open().use { it.copyTo(output, 128 * 1024) }
-            }
-            return PdfRenderer(descriptor) // Takes ownership on success.
-        } catch (e: Throwable) {
-            descriptor.close()
-            throw e
-        }
-    } finally {
-        temp.delete()
-    }
-}
-
-private fun PdfRenderer.pageBitmap(index: Int) = openPage(index).use { page ->
-    val scale = 1600.0 / maxOf(page.width, page.height).coerceAtLeast(1)
-    val bitmap = createBitmap((page.width * scale).toInt().coerceAtLeast(1),
-        (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    bitmap.eraseColor(android.graphics.Color.WHITE)
-    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-    bitmap
-}
-
 @Composable
 internal fun AttachmentPreview(
     name: String,
@@ -91,7 +57,7 @@ internal fun AttachmentPreview(
     partialHint: Int,
     close: () -> Unit,
 ) {
-    val cache = LocalContext.current.cacheDir
+    val app = LocalContext.current.applicationContext
     var picture by remember { mutableStateOf<Bitmap?>(null) }
     var text by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(0) }
@@ -113,9 +79,12 @@ internal fun AttachmentPreview(
                         }
                         String(chars, 0, count)
                     }
-                    PreviewKind.PDF -> openPdf(cache, open).use { renderer ->
-                        total = renderer.pageCount
-                        snapshotFlow { page }.collect { picture = renderer.pageBitmap(it) }
+                    PreviewKind.PDF -> withPdfPreview(app, open) { renderer ->
+                        snapshotFlow { page }.collect { index ->
+                            val result = renderer.page(index)
+                            total = result.count
+                            picture = result.bitmap
+                        }
                     }
                 }
             }

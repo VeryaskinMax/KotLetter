@@ -20,6 +20,12 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun PrivacyPanel() {
+    if (!BuildConfig.DEMO) {
+        (androidx.activity.compose.LocalActivity.current as? MainActivity)?.let {
+            DevicePrivacyPanel(it.appLock)
+            Divider()
+        }
+    }
     val settings = LocalSettings.current
     val current = settings.imagePolicy
     val shape = RoundedCornerShape(14.dp)

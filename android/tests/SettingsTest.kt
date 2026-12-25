@@ -70,4 +70,32 @@ fun main() {
     val split = Credentials(first, "synthetic", known, "other", "different")
     check(!split.samePassword && split.smtpPassword == "different" && split.smtpLogin == "other")
     check("synthetic" !in shared.toString() && "different" !in split.toString())
+
+    val original = Credentials(first, "synthetic", known)
+    check(original.canReplace(original, null))
+    check(Credentials(first, "synthetic", known.copy(signature = "Updated")).canReplace(original, null))
+    check(Credentials(first, "synthetic", known.copy(address = "alias@domain.example")).canReplace(original, null))
+    for (previous in listOf(original, split)) {
+        for (change in listOf(
+            known.copy(host = "smtp2.example"), known.copy(port = 1465),
+            known.copy(security = "STARTTLS"), known,
+        )) {
+            val login = if (change == known) "another-login" else previous.smtpLogin
+            val next = Credentials(first, previous.password, change, login,
+                previous.smtpPassword.takeUnless { previous.samePassword })
+            check(!next.canReplace(previous, null))
+            fun approval(typed: String) = SmtpApproval(first.id, next.smtpTarget, typed)
+            check(runCatching { approval("") }.isFailure)
+            check(!next.canReplace(previous, approval("wrong")))
+            check(!next.canReplace(previous, SmtpApproval("another-profile", next.smtpTarget, next.smtpPassword)))
+            check(!next.canReplace(previous, SmtpApproval(first.id, previous.smtpTarget, next.smtpPassword)))
+            check(next.canReplace(previous, approval(next.smtpPassword)))
+            check(next.smtpPassword !in approval(next.smtpPassword).toString())
+        }
+    }
+    val nowShared = Credentials(first, "synthetic", known, "other")
+    check(!nowShared.canReplace(split, null))
+    check(!split.canReplace(nowShared, null))
+    check(nowShared.canReplace(split, SmtpApproval(first.id, nowShared.smtpTarget, "synthetic")))
+    check(!original.canReplace(shared, null)) // adding SMTP to an IMAP-only profile
 }

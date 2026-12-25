@@ -73,11 +73,12 @@ internal fun MailNotificationSettings(account: Account) {
                 if (unavailable) Label(stringResource(R.string.mail_alert_unavailable), 14,
                     color = Ink.muted, lines = Int.MAX_VALUE)
             }
-            ProfileCheck(R.string.mail_alert_lock, show, true) {
+            val locked = context.appLockEnabled()
+            ProfileCheck(R.string.mail_alert_lock, show && !locked, !locked) {
                 MailNotifications.showOnLockScreen(context, id, it)
                 show = it
             }
-            Label(stringResource(R.string.mail_alert_lock_hint), 14, color = Ink.muted, lines = Int.MAX_VALUE)
+            Label(stringResource(if (locked) R.string.app_lock_notifications else R.string.mail_alert_lock_hint), 14, color = Ink.muted, lines = Int.MAX_VALUE)
         }
     }
 }

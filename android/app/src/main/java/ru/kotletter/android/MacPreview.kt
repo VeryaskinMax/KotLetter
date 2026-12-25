@@ -2,7 +2,9 @@ package ru.kotletter.android
 
 import android.Manifest
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import bridge.Pairing
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -156,9 +161,8 @@ private fun importProblem(e: Exception) = when {
 
 @Composable
 private fun PasswordChoices(
-    pairing: Pairing, offers: List<ImportRow>, back: () -> Unit, complete: (Boolean) -> Unit,
+    pairing: Pairing, offers: List<ImportRow>, scope: CoroutineScope, back: () -> Unit, complete: (Boolean) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val selected = remember { mutableStateListOf<String>().apply { addAll(offers.map { it.source.ref }) } }
     var busy by remember { mutableStateOf(false) }
@@ -223,10 +227,42 @@ private fun PasswordChoices(
 }
 
 @Composable
+private fun PreviewTimeout(expire: () -> Unit) {
+    val lifecycle = (LocalActivity.current as? LifecycleOwner)?.lifecycle ?: return
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(expire)
+    DisposableEffect(lifecycle) {
+        var timer: Job? = null
+        var until = Long.MAX_VALUE
+        fun stop() {
+            if (timer != null) return
+            until = SystemClock.elapsedRealtime() + 120_000L
+            timer = scope.launch { delay(120_000L); latest() }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> stop()
+                Lifecycle.Event.ON_START -> {
+                    timer?.cancel()
+                    timer = null
+                    // Delay may be suspended during device sleep.
+                    if (SystemClock.elapsedRealtime() >= until) latest()
+                    until = Long.MAX_VALUE
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stop()
+        onDispose { timer?.cancel(); lifecycle.removeObserver(observer) }
+    }
+}
+
+@Composable
 internal fun MacPreview(
     transfer: MacTransfer, registry: List<ImportMatch>, pending: List<MacProfile>,
     pairing: Pairing?, finishExchange: () -> Unit,
-    back: () -> Unit, complete: (List<VerifiedImport>, List<String>) -> Unit,
+    back: () -> Unit, expire: () -> Unit, complete: (List<VerifiedImport>, List<String>) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
@@ -234,22 +270,38 @@ internal fun MacPreview(
     val rows = remember(transfer) { transfer.profiles.map { src ->
         ImportRow(src, registry.firstOrNull { it.account.sameMailbox(src.account) })
     } }
+    var saving by remember { mutableStateOf(false) }
+    var expired by remember { mutableStateOf(false) }
+    PreviewTimeout {
+        if (!saving && !expired) {
+            expired = true
+            scope.cancel()
+            rows.forEach { it.reset() }
+            expire()
+        }
+    }
     var exchangeFailed by remember { mutableStateOf(false) }
     if (pairing != null) {
         BackHandler { back() }
         val offers = rows.filter { it.old == null && it.selected && it.source.ref in transfer.passwordRefs }
-        PasswordChoices(pairing, offers, back) { failed ->
+        PasswordChoices(pairing, offers, scope, back) { failed ->
             exchangeFailed = failed
             finishExchange()
         }
         return
     }
     var general by remember { mutableStateOf(transfer.settings != null) }
+    val device = LocalSettings.current
+    val local = ImportPrivacy(device.imagePolicy, device.downloadLogos)
+    val proposed = transfer.settings?.let(local::incoming)
+    var allowImages by remember(general, local, proposed) { mutableStateOf(false) }
+    var allowLogos by remember(general, local, proposed, allowImages) { mutableStateOf(false) }
+    val consent = ImportConsent(allowImages, allowLogos)
+    val privacy = transfer.settings?.let { consent.resolve(local, it) }
     var notify by remember { mutableStateOf(transfer.settings?.notifications == true) }
     fun notifications(row: ImportRow): Boolean? =
         if (general && transfer.settings?.notifications != null) notify else row.notify
     var checking by remember { mutableStateOf<ImportRow?>(null) }
-    var saving by remember { mutableStateOf(false) }
     BackHandler { if (!saving) back() }
     var problem by remember { mutableIntStateOf(0) }
     val enabled = checking == null && !saving
@@ -266,7 +318,7 @@ internal fun MacPreview(
         resumeSave = it
     }
     fun save(permission: Boolean? = null) {
-        if (!enabled) return
+        if (!enabled || expired) return
         focus.clearFocus()
         val alerts = rows.filter { it.selected && it.checked != null }.associate {
             checkNotNull(it.checked).id to notifications(it)
@@ -291,7 +343,7 @@ internal fun MacPreview(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 withContext(NonCancellable + profileIO) {
-                    AccountStore(context).importProfiles(items, transfer.settings.takeIf { general }, left)
+                    AccountStore(context).importProfiles(items, transfer.settings.takeIf { general }, left, consent)
                 }
                 items.forEach { row ->
                     BackgroundSync.credentialsChanged(row.id)
@@ -323,10 +375,24 @@ internal fun MacPreview(
             if (exchangeFailed) ImportNote(stringResource(R.string.transfer_incomplete), true)
             if (transfer.settings != null) {
                 GeneralPreview(transfer.settings, enabled, general) { general = it }
+                if (general && proposed != null && privacy != null &&
+                    (proposed.increasesImages(local) || proposed.requestsLogos(local))) {
+                    Card {
+                        ImportNote(stringResource(R.string.import_privacy_local))
+                        if (proposed.increasesImages(local)) {
+                            ProfileCheck(if (proposed.images == ImagePolicy.ALWAYS) R.string.import_privacy_always
+                                else R.string.import_privacy_ask, allowImages, enabled) { allowImages = it }
+                        }
+                        if (proposed.requestsLogos(local) && privacy.images != ImagePolicy.NEVER) {
+                            ProfileCheck(R.string.import_privacy_logos, allowLogos, enabled) { allowLogos = it }
+                        }
+                    }
+                }
                 if (general && transfer.settings.notifications != null && rows.isNotEmpty()) {
                     ProfileCheck(R.string.mac_notifications, notify, enabled) { notify = it }
                 }
             }
+            if (rows.any { it.selected && it.old == null }) CleanupNotice()
             for (row in rows) key(row) {
                 ProfilePreview(row, enabled, checking === row) {
                     if (checking != null || saving) return@ProfilePreview

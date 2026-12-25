@@ -108,4 +108,33 @@ internal class Credentials(
 
     fun withRules(value: MailRules) = Credentials(account, password, outgoing, smtpLogin,
         smtpPassword.takeUnless { samePassword }, value)
+
+    val smtpTarget get() = SmtpTarget(outgoing, smtpLogin, samePassword)
+
+    // A signature, display name or From alias doesn't change the SMTP recipient
+    // of the credential. Changing the password source itself does.
+    fun canReplace(previous: Credentials, approval: SmtpApproval?): Boolean =
+        account.id == previous.account.id && account.sameMailbox(previous.account) &&
+            account.address == previous.account.address &&
+            (smtpTarget == previous.smtpTarget || outgoing.host.isEmpty() ||
+                (outgoing.ready && approval?.matches(this) == true))
+}
+
+internal data class SmtpTarget(
+    val host: String, val port: Int, val security: String, val login: String, val shared: Boolean,
+) {
+    constructor(out: Outgoing, login: String, shared: Boolean) :
+        this(out.host.lowercase(), out.port, out.security, login, shared)
+}
+
+// Constructed from an empty, non-saveable field on the confirmation screen.
+// Scope the approval to one specific profile, destination and typed password.
+internal class SmtpApproval(
+    private val profile: String,
+    private val target: SmtpTarget,
+    val entered: String,
+) {
+    init { require(entered.isNotEmpty()) }
+    fun matches(item: Credentials) =
+        profile == item.account.id && target == item.smtpTarget && entered == item.smtpPassword
 }

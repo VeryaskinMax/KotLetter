@@ -1,4 +1,11 @@
-# KotLetter 1.3.1 for Android
+# KotLetter 1.3.2 for Android
+
+- Optionally lock KotLetter using Android authentication, choose a delay and restrict screenshots. App lock hides mail previews and notification actions while background sync continues.
+- Confirm changes to SMTP sign-in settings with a freshly entered password. Review any increase in remote image or logo access separately during QR setup. Unsaved transfer reviews expire after two minutes in the background.
+- Cancel sender logo requests when disabled. Render PDFs in an isolated process and tighten backup and device transfer exclusions.
+- Verify the Gradle distribution and build dependencies with SHA-256. Mac remains on 1.3.0.
+
+## KotLetter 1.3.1 for Android
 
 - Check for updates from the welcome screen or Settings. The optional automatic check runs on app open at most once a day.
 - Download an update with progress and cancellation. KotLetter checks the APK and its signature before Android asks you to approve installation.

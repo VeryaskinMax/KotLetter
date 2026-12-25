@@ -60,9 +60,20 @@ internal object SenderLogoCache {
     private fun store(context: Context) = disk ?: SenderIconDisk(context.cacheDir).also { disk = it }
     @Volatile private var generation = 0
     @Volatile private var clearing: Job? = null
+    private var requests: bridge.LogoSession? = null
+
+    @Synchronized private fun session(context: Context, start: Int): bridge.LogoSession? {
+        if (start != generation) return null
+        val prefs = context.getSharedPreferences("android_settings", Context.MODE_PRIVATE)
+        val policy = ImagePolicy.fromSetting(prefs.getString("mail_images", null))
+        if (!policy.allowLogos(prefs.getBoolean("sender_logos", false))) return null
+        return requests ?: Bridge.newLogoSession().also { requests = it }
+    }
 
     @Synchronized fun clear(context: Context): Job {
         generation++
+        requests?.close()
+        requests = null
         recent.evictAll()
         return cleanup.launch { runCatching { store(context).clear() } }.also { clearing = it }
     }
@@ -98,7 +109,7 @@ internal object SenderLogoCache {
             }
             if (!online(context)) return
             val image = withContext(Dispatchers.IO) {
-                if (generation != start) null else Bridge.senderLogo(domain)?.let { decode(it, cached = false) }
+                session(context, start)?.fetch(domain)?.let { decode(it, cached = false) }
             }
             if (generation != start) return
             // Going offline is not evidence that this domain has no icon.

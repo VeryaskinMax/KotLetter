@@ -1,0 +1,17 @@
+<resources>
+    <string name="smtp_before">Previous SMTP server</string>
+    <string name="smtp_after">New SMTP settings</string>
+    <string name="smtp_unset">Not configured</string>
+    <string name="smtp_reenter_shared">Check the SMTP host and login, then re-enter your IMAP password. KotLetter will use it to sign in to the new SMTP server over an encrypted connection. No mail will be sent.</string>
+    <string name="smtp_reenter_separate">Check the SMTP host and login. Enter the password for this SMTP server to sign in over an encrypted connection. No mail will be sent.</string>
+    <string name="smtp_shared_mismatch">This profile uses the same password for IMAP and SMTP. Check your password or update it in Mail profiles.</string>
+    <string name="smtp_next_step">Confirm the new settings and re-enter your password on the next screen.</string>
+    <string name="cleanup_new_profiles">Automatic cleanup also applies to new profiles.</string>
+    <string name="cleanup_new_spam">Days before spam moves to Trash — %1$d.</string>
+    <string name="cleanup_new_trash">Days before permanent deletion from Trash on the server — %1$d.</string>
+    <string name="import_privacy_local">Your phone keeps its stricter settings unless you allow these changes for all profiles.</string>
+    <string name="import_privacy_always">Allow automatic loading of external images</string>
+    <string name="import_privacy_ask">Allow loading external images on request</string>
+    <string name="import_privacy_logos">Allow downloading sender logos from websites</string>
+    <string name="import_preview_expired">For your privacy the review closed after two minutes in the background. No changes were saved. Start the transfer again or resume setup.</string>
+</resources>

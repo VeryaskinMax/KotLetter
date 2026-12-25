@@ -257,7 +257,12 @@ internal fun MacTransferScreen(model: InboxModel) {
         }
     }
     if (stage == Stage.PREVIEW) {
-        MacPreview(checkNotNull(data), registry, pending, pairing, ::cancel, ::close) { items, left ->
+        MacPreview(checkNotNull(data), registry, pending, pairing, ::cancel, ::close, expire = {
+            cancel()
+            data = null
+            failed = R.string.import_preview_expired
+            stage = Stage.ERROR
+        }) { items, left ->
             finished = items.map(::ImportedProfile)
             deferred = left
             data = null

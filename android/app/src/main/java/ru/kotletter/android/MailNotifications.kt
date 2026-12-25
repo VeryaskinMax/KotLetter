@@ -29,7 +29,7 @@ internal object MailNotifications {
     fun enabled(context: Context, profileId: String) = epoch(context, profileId).isNotEmpty()
 
     fun onLockScreen(context: Context, profileId: String) =
-        prefs(context).getBoolean("show.$profileId", false)
+        !context.appLockEnabled() && prefs(context).getBoolean("show.$profileId", false)
 
     fun allowed(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -69,6 +69,15 @@ internal object MailNotifications {
     @Synchronized
     fun forgetAll(context: Context) {
         prefs(context).edit { clear() }
+        clear(context, null)
+    }
+
+    @Synchronized
+    fun hidePreviews(context: Context) {
+        // Changing the lock must not reset subscriptions or their delivery cursors.
+        val settings = prefs(context)
+        val keys = settings.all.keys.filter { it.startsWith("show.") }
+        settings.edit { for (key in keys) remove(key) }
         clear(context, null)
     }
 
@@ -163,6 +172,7 @@ internal object MailNotifications {
             .take(LIMIT)
         if (incoming.isEmpty()) return
         val publicPreview = onLockScreen(context, profileId)
+        val privateMail = context.appLockEnabled()
         for (old in active.values.drop(LIMIT - incoming.size)) manager(context).cancel(old.tag, LETTER)
         // Post the newest last. Only that child can sound, never the summary.
         for (item in incoming.asReversed()) {
@@ -173,15 +183,20 @@ internal object MailNotifications {
             val folder = if (publicPreview) "" else preview(item.folder.folderForDisplay(context.mailLocale().language == "en")).takeLast(80)
             val child = note(context, profileId)
                 .setGroupAlertBehavior(if (latest) Notification.GROUP_ALERT_CHILDREN else Notification.GROUP_ALERT_SUMMARY)
-                .setContentTitle(preview(item.sender).ifBlank { context.localized().getString(R.string.out_new) })
+                .setContentIntent(mailIntent(context, profileId, item, MailCommand.OPEN))
+            if (privateMail) {
+                child.setContentTitle(context.localized().getString(R.string.app_lock_new_mail))
+            } else child.setContentTitle(preview(item.sender).ifBlank { context.localized().getString(R.string.out_new) })
                 .setContentText(if (folder.isEmpty()) subject else "$folder · $subject")
                 .setSubText(preview(account.title))
-                .setContentIntent(mailIntent(context, profileId, item, MailCommand.OPEN))
-                .addAction(action(context, profileId, item, MailCommand.READ, R.string.mail_alert_read))
-                .addAction(action(context, profileId, item, MailCommand.REPLY, R.string.out_reply))
-                .build()
-            post(context, "${group(profileId)}/${item.valid}/${item.uid}/${item.id}", LETTER, child)
-            if (latest) summary(context, profileId, child)
+            // Pre-31 Android cannot require device authentication for actions.
+            if (!privateMail && (!publicPreview || Build.VERSION.SDK_INT >= 31)) {
+                child.addAction(action(context, profileId, item, MailCommand.READ, R.string.mail_alert_read))
+                    .addAction(action(context, profileId, item, MailCommand.REPLY, R.string.out_reply))
+            }
+            val built = child.build()
+            post(context, "${group(profileId)}/${item.valid}/${item.uid}/${item.id}", LETTER, built)
+            if (latest) summary(context, profileId, built)
         }
     }
 }

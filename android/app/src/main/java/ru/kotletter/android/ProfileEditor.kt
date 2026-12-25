@@ -89,9 +89,8 @@ private class ProfileFields(val original: Account?, val details: ProfileDetails?
         original != null && !original.sameMailbox(a) -> R.string.profile_form_same_server
         !outgoingLater && (!out.ready || sendLogin.isBlank()) -> R.string.settings_invalid_smtp
         out.signature.length > 4096 -> R.string.profile_form_sign_hint
-        !outgoingLater && !shared && smtpPassword.text.isEmpty() &&
-            (details == null || details.shared || details.login != sendLogin ||
-                out.needsConfirmation(details.outgoing)) -> R.string.profile_form_fresh_password
+        !outgoingLater && !shared && smtpPassword.text.isEmpty() && original == null ->
+            R.string.profile_form_fresh_password
         else -> null
     }
 
@@ -133,8 +132,9 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
     val service = fields.service
     val imapPassword = fields.password.text
     val smtpPassword = fields.smtpPassword.text
-    val changedSMTP = details == null || outgoing.needsConfirmation(details.outgoing) ||
-        smtpLogin != details.login || fields.shared != details.shared
+    val target = SmtpTarget(outgoing, smtpLogin, fields.shared)
+    val reenter = details != null && outgoing.ready && target != details.target
+    val changedSMTP = details == null || outgoing.needsConfirmation(details.outgoing) || target != details.target
     val custom = fields.custom
 
     LaunchedEffect(service) {
@@ -161,7 +161,7 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
         }
     }
     BackHandler { back() }
-    fun submit(save: Boolean, confirmed: Boolean = false) {
+    fun submit(save: Boolean, confirmed: Boolean = false, approval: SmtpApproval? = null) {
         focus.clearFocus()
         if (checking || model.checkingFolders || BuildConfig.DEMO || service == MailService.OUTLOOK) return
         failedStage = ""
@@ -184,6 +184,7 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
             consent = save
             return
         }
+        if (reenter && approval == null) return
         consent = null
         val shared = fields.shared || !outgoing.ready
         checking = true
@@ -193,12 +194,16 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
                 val store = AccountStore(app)
                 val saved = if (original == null) null else withContext(profileIO) {
                     checkNotNull(store.load(original.id)).also {
-                        check(it.account == original && it.outgoing == details?.outgoing)
+                        check(details != null && it.account == original &&
+                            it.outgoing == details.outgoing && it.smtpTarget == details.target)
                     }
                 }
-                val incoming = imapPassword.toString().ifEmpty { checkNotNull(saved).password }
-                val separate = if (shared) null else smtpPassword.toString().ifEmpty { checkNotNull(saved).smtpPassword }
+                val incoming = if (shared && approval != null) approval.entered
+                    else imapPassword.toString().ifEmpty { checkNotNull(saved).password }
+                val separate = if (shared) null else approval?.entered ?:
+                    smtpPassword.toString().ifEmpty { checkNotNull(saved).smtpPassword }
                 val credentials = Credentials(candidate, incoming, outgoing, smtpLogin, separate)
+                if (saved != null) check(credentials.canReplace(saved, approval))
                 val checkConnection = !save || changedSMTP || imapPassword.isNotEmpty() || smtpPassword.isNotEmpty()
                 if (original != null && checkConnection) {
                     stage = "IMAP"
@@ -230,9 +235,11 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
                         }
                         try {
                             withContext(NonCancellable) {
-                                withContext(profileIO) { store.update(credentials) }
+                                withContext(profileIO) { store.update(credentials, approval) }
                                 model.profileUpdated(candidate)
-                                if (imapPassword.isNotEmpty()) BackgroundSync.credentialsChanged(candidate.id)
+                                if (imapPassword.isNotEmpty() || shared && approval != null) {
+                                    BackgroundSync.credentialsChanged(candidate.id)
+                                }
                             }
                         } finally {
                             BackgroundSync.endConfiguration()
@@ -271,9 +278,15 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Label(stringResource(R.string.settings_trust), 19, weight = FontWeight.Bold, lines = 2)
-                ServerSummary(candidate, outgoing, smtpLogin)
-                Label(stringResource(R.string.profile_form_consent), 15, lines = Int.MAX_VALUE)
-                PrimaryButton(stringResource(R.string.settings_confirm)) { submit(consent == true, true) }
+                if (reenter) {
+                    Label(stringResource(R.string.profile_form_endpoint, candidate.host, candidate.port,
+                        "TLS", candidate.login), 15, lines = Int.MAX_VALUE)
+                    ConfirmSmtp(candidate, details.target, target) { submit(consent == true, true, it) }
+                } else {
+                    ServerSummary(candidate, outgoing, smtpLogin)
+                    Label(stringResource(R.string.profile_form_consent), 15, lines = Int.MAX_VALUE)
+                    PrimaryButton(stringResource(R.string.settings_confirm)) { submit(consent == true, true) }
+                }
                 PrimaryButton(stringResource(R.string.cancel)) { consent = null }
             }
             return@Column
@@ -304,7 +317,7 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
             if (original != null) Label(stringResource(R.string.profile_form_same_server), 14,
                 color = Ink.muted, lines = Int.MAX_VALUE)
             if (custom) {
-                CustomServers(fields, !busy)
+                CustomServers(fields, !busy, reenter)
             } else {
                 ServerSummary(candidate, outgoing, smtpLogin)
                 if (service == MailService.OUTLOOK) {
@@ -320,7 +333,10 @@ private fun ProfileForm(model: InboxModel, fields: ProfileFields, close: () -> U
             Label(stringResource(R.string.profile_form_mirror_hint), 14, color = Ink.muted, lines = Int.MAX_VALUE)
             Divider()
             SignatureField(fields.signature, !busy)
-            if (original == null) Label(stringResource(R.string.privacy), 13, color = Ink.muted, lines = Int.MAX_VALUE)
+            if (original == null) {
+                CleanupNotice()
+                Label(stringResource(R.string.privacy), 13, color = Ink.muted, lines = Int.MAX_VALUE)
+            }
         }
         Divider()
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
@@ -385,7 +401,7 @@ private fun PasswordField(label: Int, state: TextFieldState, enabled: Boolean, r
 }
 
 @Composable
-private fun CustomServers(fields: ProfileFields, enabled: Boolean) {
+private fun CustomServers(fields: ProfileFields, enabled: Boolean, reenter: Boolean) {
     val existing = fields.original != null
     val defaultLogin = fields.email.ifBlank { stringResource(R.string.login_hint) }
     Panel(R.string.profile_form_imap) {
@@ -397,7 +413,9 @@ private fun CustomServers(fields: ProfileFields, enabled: Boolean) {
         }
         Label(stringResource(R.string.tls_only), 14, color = Ink.muted, lines = 2)
         AccountField(R.string.account_login, defaultLogin, fields.imapLogin, KeyboardType.Email, enabled && !existing)
-        PasswordField(R.string.profile_form_incoming_login, fields.password, enabled, existing)
+        if (!reenter || !fields.shared) {
+            PasswordField(R.string.profile_form_incoming_login, fields.password, enabled, existing)
+        }
     }
     if (fields.details?.outgoing?.ready != true) {
         ProfileCheck(R.string.profile_form_later, fields.outgoingLater, enabled) { fields.outgoingLater = it }
@@ -419,8 +437,23 @@ private fun CustomServers(fields: ProfileFields, enabled: Boolean) {
             fields.shared = it
             fields.smtpPassword.clearText()
         }
-        if (!fields.shared) {
+        if (reenter) {
+            Label(stringResource(R.string.smtp_next_step), 14, color = Ink.link, lines = Int.MAX_VALUE)
+        } else if (!fields.shared) {
             PasswordField(R.string.profile_form_smtp_password, fields.smtpPassword, enabled, fields.details?.shared == false)
         }
     }
+}
+
+@Composable
+internal fun CleanupNotice() {
+    val context = LocalContext.current
+    val policy = remember(context) { cleanupPolicy(context) }
+    if (policy.spam <= 0 && policy.trash <= 0) return
+    val warning = listOfNotNull(
+        stringResource(R.string.cleanup_new_profiles),
+        if (policy.spam > 0) stringResource(R.string.cleanup_new_spam, policy.spam) else null,
+        if (policy.trash > 0) stringResource(R.string.cleanup_new_trash, policy.trash) else null,
+    )
+    Label(warning.joinToString(" "), 15, color = Ink.link, lines = Int.MAX_VALUE)
 }

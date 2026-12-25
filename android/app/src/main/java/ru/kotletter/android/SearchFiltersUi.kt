@@ -119,14 +119,19 @@ private fun DateField(label: Int, clear: Int, date: LocalDate?, modifier: Modifi
             if (date != null) Action(Glyph.Clear, clear, Ink.muted) { change(null) }
         }
     }
+    val protection = (androidx.activity.compose.LocalActivity.current as? MainActivity)?.appLock
     if (open) DisposableEffect(context) {
         val value = date ?: LocalDate.now()
         val picker = DatePickerDialog(context, { _, year, month, day ->
             change(LocalDate.of(year, month + 1, day))
         }, value.year, value.monthValue - 1, value.dayOfMonth)
         picker.setOnDismissListener { open = false }
+        val untrack = picker.window?.let { protection?.track(it) }
         picker.show()
-        onDispose { picker.dismiss() }
+        onDispose {
+            untrack?.invoke()
+            picker.dismiss()
+        }
     }
 }
 

@@ -37,7 +37,8 @@ internal object InitialNotice {
         val counting = strings.getString(R.string.initial_counting)
         fun count(loaded: Long, total: Long) = strings.getString(R.string.sync_loaded,
             String.format(locale, "%,d", loaded), String.format(locale, "%,d", total))
-        fun Transfer.caption() = profileTitle?.lineSequence()?.firstOrNull()?.take(128) ?: heading
+        val hideProfiles = appLockEnabled()
+        fun Transfer.caption() = if (hideProfiles) heading else profileTitle?.lineSequence()?.firstOrNull()?.take(128) ?: heading
         fun Transfer.status(): String {
             if (stopping) return strings.getString(R.string.sync_stopping)
             val p = countedProgress() ?: return counting
@@ -67,7 +68,7 @@ internal object InitialNotice {
             else -> strings.getString(R.string.initial_profiles, active.size)
         }
         val summary = single?.status() ?: if (percent == null) counting else count(downloads.loaded, downloads.total)
-        val expanded = if (active.size <= 1) summary else active.joinToString("\n", prefix = "$summary\n") {
+        val expanded = if (hideProfiles || active.size <= 1) summary else active.joinToString("\n", prefix = "$summary\n") {
             it.caption() + " · " + it.status()
         }
         note.setContentTitle(if (percent == null) title else "$percent% · $title")
@@ -76,7 +77,7 @@ internal object InitialNotice {
         return note.build()
     }
 
-    fun update(context: Context) {
+    fun update(context: Context, force: Boolean = false) {
         val downloads = InitialDownloads(BackgroundSync.transfers.value.values)
         if (downloads.active.isEmpty()) {
             lastProfiles = emptyMap()
@@ -87,7 +88,7 @@ internal object InitialNotice {
         // A membership change must update the header immediately, even if
         // the last progress tick was just posted.
         val now = SystemClock.elapsedRealtime()
-        if (downloads.titles == lastProfiles && counted == downloads.known && now - lastNotice < 2500) return
+        if (!force && downloads.titles == lastProfiles && counted == downloads.known && now - lastNotice < 2500) return
         runCatching {
             MailNotifications.post(context, null, ID, build(context, downloads))
             lastProfiles = downloads.titles

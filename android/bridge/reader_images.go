@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -79,21 +78,6 @@ func siteDomain(host string) string {
 		return ""
 	}
 	return root
-}
-
-// SenderLogo uses the same public-address checks and icon discovery as Mac.
-// Only the domain reaches the mailcore command, never a user's email address.
-func SenderLogo(domain string) []byte {
-	site := siteDomain(domain)
-	if site == "" {
-		return nil
-	}
-	raw, err := execute("", map[string]any{"action": "senderIcon", "name": site})
-	var data []byte
-	if err != nil || json.Unmarshal(raw, &data) != nil || len(data) > 512<<10 {
-		return nil
-	}
-	return data
 }
 
 func imageURL(src string) bool {

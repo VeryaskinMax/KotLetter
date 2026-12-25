@@ -19,6 +19,39 @@ fun main() {
     val transfer = decode(payload)
     check(transfer.settings!!.minutes == 15 && transfer.settings.percent == 115)
     check(transfer.settings.images == ImagePolicy.ASK)
+    val images = listOf(ImagePolicy.NEVER, ImagePolicy.ASK, ImagePolicy.ALWAYS)
+    // A personal choice on the phone must survive a more permissive import.
+    for ((current, mode) in images.withIndex()) for (logos in listOf(false, true)) {
+        val local = ImportPrivacy(mode, logos)
+        for ((incoming, next) in images.withIndex()) for (online in listOf(false, true)) {
+            val target = ImportPrivacy(next, online)
+            val unchanged = target.applyTo(local)
+            check(unchanged.images == images[minOf(current, incoming)])
+            check(unchanged.onlineLogos == (local.onlineLogos && target.onlineLogos))
+            val allowPictures = target.applyTo(local, allowImages = true)
+            check(allowPictures.images == next)
+            check(allowPictures.onlineLogos == (local.onlineLogos && target.onlineLogos))
+            val allowIcons = target.applyTo(local, allowLogos = true)
+            check(allowIcons.images == unchanged.images)
+            check(allowIcons.onlineLogos == (unchanged.images != ImagePolicy.NEVER && target.onlineLogos))
+            val explicitlyAllowed = target.applyTo(local, true, true)
+            check(explicitlyAllowed.images == next && explicitlyAllowed.onlineLogos == target.onlineLogos)
+        }
+    }
+    // A dormant preference hidden by NEVER also needs consent when imported settings omit logos.
+    val hiddenIcons = ImportPrivacy(ImagePolicy.NEVER, true)
+    val proposed = hiddenIcons.incoming(transfer.settings)
+    check(proposed.requestsLogos(hiddenIcons))
+    check(!proposed.applyTo(hiddenIcons, allowImages = true).onlineLogos)
+    // More restrictive policy set after preview must survive committing the import.
+    val settings = decode(payload.replace("\"ask\"", "\"always\",\"logos\":true")).settings!!
+    val originalPolicy = ImportPrivacy(ImagePolicy.ALWAYS, true)
+    val strict = ImportPrivacy(ImagePolicy.NEVER, false)
+    val consent = ImportConsent()
+    check(consent.resolve(originalPolicy, settings) == originalPolicy)
+    check(consent.resolve(strict, settings) == strict)
+    check(ImportConsent(images = true).resolve(strict, settings) == ImportPrivacy(ImagePolicy.ALWAYS, false))
+    check(ImportConsent(true, true).resolve(strict, settings) == originalPolicy)
     val p = transfer.profiles.single()
     // A later scan can reuse p1, or even a sender address on another host.
     val second = decode(payload.replace("imap.example.test", "alt.example.test")).profiles.single()

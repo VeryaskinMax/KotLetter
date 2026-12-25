@@ -1,11 +1,10 @@
 package ru.kotletter.android
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +23,35 @@ import kotlinx.coroutines.withContext
 
 // The form needs only server metadata. Keep passwords out of Compose and
 // read the live record again when verifying or persisting a profile.
-internal class ProfileDetails(val outgoing: Outgoing, val login: String, val shared: Boolean)
+internal class ProfileDetails(val outgoing: Outgoing, val login: String, val shared: Boolean) {
+    val target = SmtpTarget(outgoing, login, shared)
+}
+
+@Composable
+internal fun ConfirmSmtp(
+    account: Account, previous: SmtpTarget, target: SmtpTarget, confirm: (SmtpApproval) -> Unit,
+) {
+    val shared = stringResource(R.string.profile_form_incoming_login)
+    val separate = stringResource(R.string.profile_form_smtp_password)
+    fun summary(server: SmtpTarget): String =
+        "${server.host} · ${server.port} · ${server.security}\n${server.login} · ${if (server.shared) shared else separate}"
+    Label(stringResource(R.string.smtp_before), 15, color = Ink.muted)
+    Label(if (previous.host.isBlank()) stringResource(R.string.smtp_unset) else summary(previous),
+        15, lines = Int.MAX_VALUE)
+    Label(stringResource(R.string.smtp_after), 15, color = Ink.muted)
+    Label(summary(target), 17, weight = FontWeight.SemiBold, lines = Int.MAX_VALUE)
+    val entry = remember(account.id, previous, target) { TextFieldState() }
+    Label(stringResource(if (target.shared) R.string.smtp_reenter_shared else R.string.smtp_reenter_separate),
+        15, lines = Int.MAX_VALUE)
+    AccountField(if (target.shared) R.string.profile_form_incoming_login else R.string.profile_form_smtp_password,
+        "", entry, KeyboardType.Password, true)
+    PrimaryButton(stringResource(R.string.settings_confirm), entry.text.isNotEmpty()) {
+        val typed = entry.text.toString()
+        if (typed.isEmpty()) return@PrimaryButton
+        entry.clearText()
+        confirm(SmtpApproval(account.id, target, typed))
+    }
+}
 
 @Composable
 internal fun OutgoingProfile(account: Account, content: @Composable (Outgoing) -> Unit) {
@@ -85,7 +112,7 @@ private fun OutgoingForm(account: Account, details: ProfileDetails) {
         host.text.toString().trim().lowercase(), port.text.toString().toIntOrNull() ?: 0,
         address.text.toString().trim(), signature.value.text, initial.security, signature.value.encoded,
     )
-    fun verify(chosen: Outgoing) {
+    fun verify(chosen: Outgoing, approval: SmtpApproval? = null) {
         if (checking || !chosen.ready) return
         checking = true
         consent = null
@@ -94,17 +121,21 @@ private fun OutgoingForm(account: Account, details: ProfileDetails) {
         scope.launch {
             try {
                 val store = AccountStore(app)
-                val credentials = withContext(profileIO) { checkNotNull(store.load()) }
-                check(credentials.account == account && credentials.outgoing == stored)
-                if (!credentials.samePassword && chosen.needsConfirmation(stored)) {
-                    problem = R.string.profile_form_use_editor
+                val credentials = withContext(profileIO) { checkNotNull(store.load(account.id)) }
+                check(credentials.account == account && credentials.outgoing == stored &&
+                    credentials.samePassword == shared && credentials.smtpLogin == login)
+                if (shared && approval != null && approval.entered != credentials.password) {
+                    problem = R.string.smtp_shared_mismatch
                     return@launch
                 }
+                val next = Credentials(account, credentials.password, chosen, login,
+                    if (shared) null else approval?.entered ?: credentials.smtpPassword)
+                check(next.canReplace(credentials, approval))
                 withContext(Dispatchers.IO) {
                     Bridge.checkSMTPWithSecurity(chosen.host, chosen.port.toLong(),
-                        credentials.smtpLogin, credentials.smtpPassword, chosen.security)
+                        login, approval?.entered ?: next.smtpPassword, chosen.security)
                 }
-                withContext(profileIO) { store.updateOutgoing(account, stored, chosen) }
+                withContext(profileIO) { store.updateOutgoing(credentials, next, approval) }
                 stored = chosen
                 verified = chosen
             } catch (e: CancellationException) {
@@ -130,18 +161,19 @@ private fun OutgoingForm(account: Account, details: ProfileDetails) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Label(stringResource(R.string.settings_trust), 20, weight = FontWeight.Bold, lines = 3)
-            Column(Modifier.fillMaxWidth().background(Ink.top, RoundedCornerShape(16.dp)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label(requested.host, 18, weight = FontWeight.SemiBold, lines = Int.MAX_VALUE)
-                Label(if (requested.security == "TLS") stringResource(R.string.settings_smtp_port_detail, requested.port)
-                    else stringResource(R.string.profile_form_port_security, requested.port, requested.security), 15)
-                Label(login, 15, lines = Int.MAX_VALUE)
-            }
-            Label(stringResource(R.string.settings_consent), 16, lines = Int.MAX_VALUE)
             if (requested.address != stored.address) {
                 Label(stringResource(R.string.settings_from_warning, requested.address), 16, lines = Int.MAX_VALUE)
             }
-            PrimaryButton(stringResource(R.string.settings_confirm)) { verify(requested) }
+            val previous = SmtpTarget(stored, login, shared)
+            val target = SmtpTarget(requested, login, shared)
+            if (target != previous) {
+                ConfirmSmtp(account, previous, target) { verify(requested, it) }
+            } else {
+                Label(stringResource(R.string.profile_form_endpoint, requested.host, requested.port,
+                    requested.security, login), 15, lines = Int.MAX_VALUE)
+                Label(stringResource(R.string.profile_form_consent), 16, lines = Int.MAX_VALUE)
+                PrimaryButton(stringResource(R.string.settings_confirm)) { verify(requested) }
+            }
             PrimaryButton(stringResource(R.string.cancel)) { consent = null }
         }
         return
@@ -175,7 +207,6 @@ private fun OutgoingForm(account: Account, details: ProfileDetails) {
                 problem = 0
                 when {
                     !candidate.ready -> problem = R.string.settings_invalid_smtp
-                    candidate.needsConfirmation(stored) && !shared -> problem = R.string.profile_form_use_editor
                     candidate.needsConfirmation(stored) -> consent = candidate
                     else -> verify(candidate)
                 }

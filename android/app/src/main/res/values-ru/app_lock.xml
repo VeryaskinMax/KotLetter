@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_lock_access">Доступ к приложению</string>
+    <string name="app_lock_setting">Блокировка KotLetter</string>
+    <string name="app_lock_title">KotLetter заблокирован</string>
+    <string name="app_lock_open">Разблокировать KotLetter</string>
+    <string name="app_lock_enable">Включить блокировку KotLetter</string>
+    <string name="app_lock_disable">Отключить блокировку KotLetter</string>
+    <string name="app_lock_help">Для входа используйте биометрию или способ разблокировки телефона. Фоновая синхронизация продолжит работать.</string>
+    <string name="app_lock_help_legacy">Для входа используйте способ разблокировки телефона. Фоновая синхронизация продолжит работать.</string>
+    <string name="app_lock_setup">Сначала задайте PIN-код, графический ключ или пароль в настройках Android. Затем повторите попытку.</string>
+    <string name="app_lock_unavailable">Не удалось открыть системное окно подтверждения. Повторите попытку.</string>
+    <string name="app_lock_cancelled">Вход не подтверждён. Повторите попытку.</string>
+    <string name="app_lock_delay">Блокировать после сворачивания</string>
+    <string name="app_lock_now">Сразу</string>
+    <string name="app_lock_thirty">Через 30 секунд</string>
+    <string name="app_lock_minute">Через 1 минуту</string>
+    <string name="app_lock_five">Через 5 минут</string>
+    <string name="app_lock_notifications">При включённой блокировке уведомления скрывают данные писем и быстрые действия. После отключения блокировки показ на экране блокировки можно снова включить в каждом профиле.</string>
+    <string name="app_lock_new_mail">Новое письмо</string>
+    <string name="app_lock_screenshots">Запретить снимки и запись экрана</string>
+    <string name="app_lock_screenshot_hint">KotLetter всегда защищает открытые пароли и коды сверки от снимков экрана.</string>
+    <string name="app_lock_recents">На этой версии Android при блокировке приложения снимки экрана запрещены, чтобы скрыть почту в списке недавних приложений.</string>
+</resources>

@@ -79,6 +79,33 @@ internal class MacSettings(data: JSONObject) {
     val percent = scale?.let { n -> listOf(90, 100, 115).minBy { kotlin.math.abs(it - n) } }
 }
 
+// Store only the choices made on the phone. Re-read the policy at commit time.
+internal data class ImportConsent(val images: Boolean = false, val logos: Boolean = false) {
+    fun resolve(local: ImportPrivacy, settings: MacSettings) =
+        local.incoming(settings).applyTo(local, images, logos)
+}
+
+// Compare effective access. NEVER also disables a previously enabled logo
+// preference, so importing ASK must not silently turn those requests back on.
+internal data class ImportPrivacy(val images: ImagePolicy, val logos: Boolean) {
+    val onlineLogos get() = images.allowLogos(logos)
+
+    fun increasesImages(previous: ImportPrivacy): Boolean = when (images) {
+        ImagePolicy.NEVER -> false
+        ImagePolicy.ASK -> previous.images == ImagePolicy.NEVER
+        ImagePolicy.ALWAYS -> previous.images != ImagePolicy.ALWAYS
+    }
+
+    fun requestsLogos(previous: ImportPrivacy) = onlineLogos && !previous.onlineLogos
+
+    fun incoming(settings: MacSettings) = ImportPrivacy(settings.images ?: images, settings.logos ?: logos)
+
+    fun applyTo(previous: ImportPrivacy, allowImages: Boolean = false, allowLogos: Boolean = false): ImportPrivacy {
+        val mode = if (increasesImages(previous) && !allowImages) previous.images else images
+        return ImportPrivacy(mode, mode.allowLogos(onlineLogos && (previous.onlineLogos || allowLogos)))
+    }
+}
+
 // Only the encrypted local waiting list carries Android's notification choice.
 // It is outside the wire format and contains no text from the password fields.
 internal class MacProfile(val raw: JSONObject, val notifyOnLogin: Boolean? = null) {

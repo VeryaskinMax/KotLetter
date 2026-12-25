@@ -43,8 +43,6 @@
     <string name="settings_failed_smtp">Не удалось проверить SMTP. Настройки отправки не изменились.</string>
     <string name="settings_invalid_smtp">Проверьте адрес отправителя, имя сервера и порт от 1 до 65535. Подпись может содержать до 4096 символов.</string>
     <string name="settings_trust">Доверяете этому серверу?</string>
-    <string name="settings_smtp_port_detail">Порт %1$d · TLS</string>
-    <string name="settings_consent">KotLetter передаст этому серверу логин и сохранённый пароль входящей почты по защищённому соединению. Сверьте адрес с настройками провайдера. После успешного входа приложение сохранит настройки. Проверка не отправляет писем.</string>
     <string name="settings_from_warning">Новый адрес отправителя — %1$s. Перед отправкой ранее сохранённых черновиков проверьте поле «От кого».</string>
     <string name="settings_confirm">Проверить сервер</string>
     <string name="mail_usage_title">Почта на устройстве</string>

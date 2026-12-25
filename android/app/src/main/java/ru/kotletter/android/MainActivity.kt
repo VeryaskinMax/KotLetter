@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,6 +27,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,18 +62,11 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun ProtectSensitiveContent() {
     val activity = androidx.activity.compose.LocalActivity.current as? MainActivity ?: return
-    DisposableEffect(activity) { onDispose(activity.protectScreen()) }
+    DisposableEffect(activity) { onDispose(activity.appLock.protectScreen()) }
 }
 
 class MainActivity : ComponentActivity() {
-    private var protectedViews = 0
-
-    internal fun protectScreen(): () -> Unit {
-        if (protectedViews++ == 0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        return {
-            if (--protectedViews == 0) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-    }
+    internal val appLock by lazy { AppLock(this) }
 
     private val model by lazy { ViewModelProvider(this)[InboxModel::class.java] }
     private val folderWatch by lazy { FolderWatchWindow(lifecycleScope, SystemClock::elapsedRealtime) }
@@ -91,6 +84,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
+        appLock.start()
         super.onStart()
         model.updates.check(manual = false)
         if (!BuildConfig.DEMO) folderWatch.show {
@@ -98,7 +92,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        appLock.cover()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        appLock.start()
+        super.onResume()
+    }
+
     override fun onStop() {
+        appLock.stop()
         if (!BuildConfig.DEMO) folderWatch.hide(
             !isFinishing && !isChangingConfigurations && model.screen == Screen.MAIL &&
                 model.liveVisible && model.mode == SyncMode.ENABLED && !model.initialDownload
@@ -107,8 +112,14 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        appLock.destroy()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appLock.secureWindows()
         if (intent.action != savedInstanceState?.getString("consumedMail")) {
             alert = intent.mailRequest(this)?.takeUnless { it.command == MailCommand.READ }
         }
@@ -129,15 +140,21 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(model.screen) {
                             if (!BuildConfig.DEMO && model.screen != Screen.STARTING) settings.reload()
                         }
-                        if (model.macTransferAction != null && !BuildConfig.DEMO) MacTransferScreen(model)
-                        else when (model.screen) {
-                            Screen.STARTING -> Notice(R.string.loading)
-                            Screen.LOCKED -> AccountSettings(model) {}
-                            Screen.SIGN_IN -> SignIn(model)
-                            Screen.MAIL -> if (model.mapping != null) FolderMappingScreen(model)
-                                else CompositionLocalProvider(LocalFolderNames provides model.account?.folderNames.orEmpty()) {
-                                    MailScreen(model, alert) { alert = null }
-                                }
+                        // Keep saved navigation and document launchers across a lock,
+                        // but remove every mail UI (including separate windows).
+                        val state = rememberSaveableStateHolder()
+                        if (appLock.locked) UnlockScreen(appLock)
+                        else state.SaveableStateProvider("mail") {
+                            if (model.macTransferAction != null && !BuildConfig.DEMO) MacTransferScreen(model)
+                            else when (model.screen) {
+                                Screen.STARTING -> Notice(R.string.loading)
+                                Screen.LOCKED -> AccountSettings(model) {}
+                                Screen.SIGN_IN -> SignIn(model)
+                                Screen.MAIL -> if (model.mapping != null) FolderMappingScreen(model)
+                                    else CompositionLocalProvider(LocalFolderNames provides model.account?.folderNames.orEmpty()) {
+                                        MailScreen(model, alert) { alert = null }
+                                    }
+                            }
                         }
                     }
                 }

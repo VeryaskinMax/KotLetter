@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Почта для Mac и Android. Работайте с несколькими ящиками, ищите письма без интернета и переносите настройки на телефон по QR-коду.</p>
-<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.1">Android 1.3.1</a> · <a href="LICENSE">MIT</a></p>
-<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/KotLetter-1.3.1-arm64.apk">Android · APK</a> · <a href="#qr">Перенос по QR-коду</a></p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.2">Android 1.3.2</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/KotLetter-1.3.2-arm64.apk">Android · APK</a> · <a href="#qr">Перенос по QR-коду</a></p>
 
 ![Два тестовых профиля, список входящих и переписка из трёх писем в KotLetter](docs/screenshots/inbox-ru.png)
 
@@ -12,7 +12,7 @@ KotLetter подключается напрямую к вашим почтовы
 
 **Android 8.0 и новее · ARM64 · Русский и английский языки**
 
-[Скачать APK 1.3.1](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/KotLetter-1.3.1-arm64.apk) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.1/SHA256SUMS)
+[Скачать APK 1.3.2](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/KotLetter-1.3.2-arm64.apk) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.2/SHA256SUMS)
 
 Переключайтесь между папками разных ящиков в боковом меню. В списке можно выделить несколько писем, переместить письмо свайпом, открыть цепочку или найти другие письма отправителя. В редакторе выберите адрес отправителя, отформатируйте ответ и проверьте вложения перед отправкой.
 
@@ -24,7 +24,9 @@ KotLetter подключается напрямую к вашим почтовы
 
 Откройте APK на телефоне и подтвердите установку. При первом запуске можно выбрать **Русский**. Нажмите **Добавить профиль**, проверьте подключение к IMAP и SMTP и выберите папки. Если ящики уже настроены на Mac, воспользуйтесь переносом ниже.
 
-**Как обновить приложение.** Если у вас публичная 1.3.0, один раз установите APK 1.3.1 поверх неё. Начиная с 1.3.1 откройте **Настройки → Обновления приложения → Проверить обновления**. До входа в почту этот раздел доступен на стартовом экране. Когда появится новая версия, нажмите **Скачать обновление**. После проверки файла подтвердите установку в Android. При первом обновлении система может запросить разрешение на установку из KotLetter. Вернитесь в приложение после выдачи разрешения. После установки откройте KotLetter снова.
+**Как обновить приложение.** Если у вас публичная 1.3.0, один раз установите APK 1.3.2 поверх неё. Начиная с 1.3.1 откройте **Настройки → Обновления приложения → Проверить обновления**. До входа в почту этот раздел доступен на стартовом экране. Когда появится новая версия, нажмите **Скачать обновление**. После проверки файла подтвердите установку в Android. При первом обновлении система может запросить разрешение на установку из KotLetter. Вернитесь в приложение после выдачи разрешения. После установки откройте KotLetter снова.
+
+**Как защитить почту.** Откройте **Настройки → Конфиденциальность → Блокировка KotLetter** и выберите, когда запрашивать разблокировку после выхода из приложения. Для входа используйте системный код или доступную биометрию. Фоновая синхронизация продолжится, уведомления скроют сведения о письмах и быстрые действия. Отдельно можно запретить снимки экрана. При изменении SMTP сверьте сервер перед повторным вводом пароля. При переносе по QR более строгие настройки изображений и логотипов на телефоне сохраняются, пока вы явно не разрешите их изменить.
 
 При открытии KotLetter проверяет GitHub не чаще раза в сутки. О наличии новой версии сообщает точка на шестерёнке. Автоматическую проверку можно отключить в том же разделе. Приложение скачивает APK только по вашей команде.
 

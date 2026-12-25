@@ -90,7 +90,7 @@ internal class ImportPreferences(private val context: Context) {
         changes.getJSONObject(file).put(key, value)
     }
 
-    fun prepare(settings: MacSettings?, items: List<VerifiedImport>): JSONObject {
+    fun prepare(settings: MacSettings?, items: List<VerifiedImport>, consent: ImportConsent): JSONObject {
         settings?.run {
             put("android_settings", "language", language)
             put("android_settings", "theme", theme)
@@ -98,8 +98,14 @@ internal class ImportPreferences(private val context: Context) {
             put("android_settings", "scale", percent)
             put("android_settings", "group_conversations", grouped)
             put("android_settings", "check_minutes", minutes)
-            put("android_settings", "mail_images", images?.name)
-            put("android_settings", "sender_logos", logos)
+            if (images != null || logos != null) {
+                val prefs = context.getSharedPreferences("android_settings", Context.MODE_PRIVATE)
+                val local = ImportPrivacy(ImagePolicy.fromSetting(prefs.getString("mail_images", null)),
+                    prefs.getBoolean("sender_logos", false))
+                val approved = consent.resolve(local, this)
+                put("android_settings", "mail_images", approved.images.name)
+                put("android_settings", "sender_logos", approved.logos)
+            }
         }
         for (row in items) {
             val id = row.id

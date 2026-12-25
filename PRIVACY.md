@@ -4,7 +4,13 @@
 
 The Android app stores downloaded mail and attachments in its private app storage. It uses Android Keystore to protect saved sign-in details. Removing the app deletes local data, including drafts that have not reached a mail server. Protect your phone with a screen lock. Check notification previews and avoid sharing screenshots that show account information.
 
+App lock is optional. In **Settings → Privacy**, choose immediate locking or a delay of 30 seconds, one minute or five minutes. Opening the app after a restart requires Android authentication when the lock is on. Background sync continues. Notifications omit message previews and quick actions while the feature is enabled. Screenshot protection can also be enabled separately. On Android 8–12, locking KotLetter also blocks screenshots. The local mail database, drafts and attachments rely on Android app isolation and device storage protection. KotLetter adds no separate encryption to those files. The app excludes its files, databases and preferences from Android backup and device transfer rules.
+
+Verify the host, port, connection security and login before re-entering a password for changed SMTP settings. This also applies when the SMTP server uses your IMAP password. PDF pages are rendered in an isolated Android process. Turning off online sender logos cancels pending downloads and clears the logo cache. A site may already have received a request before cancellation.
+
 Scanning a short-lived QR code pairs your phone with your Mac on the local network. The QR code contains connection and pairing information. Keep it private. Check that the confirmation codes match on both screens before approving the encrypted transfer. Passwords require a separate selection and authorization on the Mac. The phone checks selected credentials directly with the indicated mail servers. Review those servers first. Mail databases and attachments stay on the Mac. Android fetches its own copies from your provider after you start sync.
+
+QR setup requires separate permission on the phone to relax remote image and logo restrictions. An unsaved review expires after two minutes in the background. Previously deferred profiles remain available for setup.
 
 The camera is used to scan the code. You can also choose a local QR image. Treat saved QR images like other private account information.
 

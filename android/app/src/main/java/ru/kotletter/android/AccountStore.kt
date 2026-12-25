@@ -164,7 +164,8 @@ internal class AccountStore(private val context: Context) {
         replace(deferred, waitingDocument(remaining))
     }
 
-    fun importProfiles(items: List<VerifiedImport>, settings: MacSettings?, waiting: List<MacProfile>) {
+    fun importProfiles(items: List<VerifiedImport>, settings: MacSettings?, waiting: List<MacProfile>,
+        consent: ImportConsent = ImportConsent()) {
         val book = read()
         check(!pending.exists())
         val entries = book?.entries.orEmpty().toMutableList()
@@ -192,7 +193,7 @@ internal class AccountStore(private val context: Context) {
         val nextWaiting = waitingDocument(deferredProfiles)
         val preferences = ImportPreferences(context)
         val backup = JSONObject().put("book", book?.encode()).put("catalogs", catalogs)
-            .put("prefs", preferences.prepare(settings, items)).put("waiting", readObject(deferred))
+            .put("prefs", preferences.prepare(settings, items, consent)).put("waiting", readObject(deferred))
             .put("created", created)
         writeObject(undo, backup, if (store.containsAlias(alias)) key() else newKey())
         try {
@@ -266,11 +267,11 @@ internal class AccountStore(private val context: Context) {
         return next.entries.map { it.account }
     }
 
-    fun update(credentials: Credentials) {
+    fun update(credentials: Credentials, approval: SmtpApproval? = null) {
         val book = checkNotNull(read())
         val profile = credentials.account
-        val original = book.entries.single { it.account.id == profile.id }.account
-        check(original.sameMailbox(profile) && original.address == profile.address)
+        val original = book.entries.single { it.account.id == profile.id }
+        check(credentials.canReplace(original, approval))
         val next = book.entries.map { if (it.account.id == profile.id) credentials.withRules(it.rules) else it }
         write(ProfileBook(next, book.activeID))
     }
@@ -285,14 +286,13 @@ internal class AccountStore(private val context: Context) {
         write(ProfileBook(entries, book.activeID))
     }
 
-    fun updateOutgoing(account: Account, previous: Outgoing, outgoing: Outgoing) {
-        check(outgoing.ready)
-        val current = checkNotNull(load())
-        check(current.account == account && current.outgoing == previous)
-        if (previous == outgoing) return
-        check(current.samePassword || !outgoing.needsConfirmation(previous))
-        update(Credentials(account, current.password, outgoing, current.smtpLogin,
-            current.smtpPassword.takeUnless { current.samePassword }))
+    fun updateOutgoing(previous: Credentials, next: Credentials, approval: SmtpApproval?) {
+        check(next.outgoing.ready)
+        val current = checkNotNull(load(previous.account.id))
+        check(current.account == previous.account && current.outgoing == previous.outgoing &&
+            current.smtpTarget == previous.smtpTarget && current.smtpPassword == previous.smtpPassword &&
+            current.password == previous.password && current.password == next.password)
+        update(next, approval)
     }
 
     fun remove(id: String): Account? {

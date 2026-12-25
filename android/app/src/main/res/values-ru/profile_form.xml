@@ -34,8 +34,6 @@
     <string name="profile_form_smtp_password">Пароль SMTP</string>
     <string name="profile_form_smtp_hint">Для отправки используется логин %1$s. Шифрование — %2$s. Изменить данные входа можно в редакторе профиля.</string>
     <string name="profile_form_later">Настроить отправку позже</string>
-    <string name="profile_form_use_editor">Для смены сервера с отдельным паролем откройте «Редактировать профиль».</string>
-    <string name="profile_form_port_security">Порт %1$d · %2$s</string>
     <string name="profile_form_incoming_login">Пароль IMAP</string>
     <string name="profile_form_shared">Использовать пароль IMAP</string>
     <string name="profile_form_app_password">Пароль приложения</string>
