@@ -26,7 +26,7 @@ struct FolderRemovalPanel: View {
         HStack {
           Text(L("deleteFolder", p.displayFolder(prompt.path))).font(.title3.bold())
           Spacer()
-          Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(MailButtonStyle()).accessibilityLabel(L("close"))
+          Button { dismiss() } label: { Image(systemName: "xmark").mailIcon() }.buttonStyle(MailButtonStyle()).accessibilityLabel(L("close"))
         }.padding(18)
         Divider()
         VStack(alignment: .leading, spacing: 12) {
@@ -51,7 +51,7 @@ struct FolderRemovalPanel: View {
         Divider()
         HStack {
           Spacer()
-          Button(L("cancel")) { dismiss() }.buttonStyle(MailButtonStyle()).keyboardShortcut(.cancelAction)
+          Button(L("cancel")) { dismiss() }.buttonStyle(MailButtonStyle(action: true)).keyboardShortcut(.cancelAction)
           Button {
             guard !working else { return }
             working = true
@@ -63,7 +63,7 @@ struct FolderRemovalPanel: View {
               } catch { issue = error.localizedDescription }
             }
           } label: {
-            Text(L("deleteFolderLabel")).bold().foregroundStyle(.white).padding(.horizontal, 12).frame(height: 34)
+            Text(L("deleteFolderLabel")).bold().foregroundStyle(.white).padding(.horizontal, 12).mailActionLabel().frame(minHeight: 34)
               .background(Color(red: 0.70, green: 0.19, blue: 0.25), in: RoundedRectangle(cornerRadius: 7))
           }.accessibilityIdentifier("confirm-folder-removal").buttonStyle(.plain).modifier(HandCursor()).disabled(!choices.contains(p.pendingFolderRemoval?.target ?? target))
             .dialogKey(.delete)

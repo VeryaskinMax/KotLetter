@@ -337,7 +337,7 @@ struct MovePanel: View {
         Button {
           m.moveSelection = nil
         } label: {
-          Image(systemName: "xmark").padding(6)
+          Image(systemName: "xmark").mailIcon()
         }
         .buttonStyle(MailButtonStyle()).accessibilityLabel(L("closeWindow")).disabled(busy)
       }.padding(.horizontal, 22).frame(height: 60)
@@ -550,7 +550,10 @@ struct LabelInfo: Decodable, Equatable {
 }
 
 struct MailTag: View {
+  @Environment(\.mailButtonSize) private var buttons
+
   let name: String
+  var interactive = false
   var dotOnly = false
   var extra = 0
   @EnvironmentObject var m: MailModel
@@ -560,20 +563,23 @@ struct MailTag: View {
       Circle().frame(width: 6, height: 6)
       if !dotOnly { Text(name).lineLimit(1) }
       if extra > 0 { Text("+\(extra)") }
-    }.font(.system(size: 11)).foregroundStyle(color)
+    }.font(.system(size: interactive ? buttons.text : 11)).foregroundStyle(color)
       .padding(.horizontal, 6).padding(.vertical, 3)
       .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 5))
   }
 }
 
 struct ImportantButton: View {
+  @Environment(\.mailButtonSize) private var buttons
   let marked: Bool
+  var inline = false
   let action: () -> Void
   var body: some View {
     Button(action: action) {
       Image(systemName: marked ? "flag.fill" : "flag")
         .foregroundStyle(marked ? Color.red : MailStyle.muted)
-        .frame(width: 20, height: 22)
+        .font(.system(size: buttons.icon))
+        .frame(width: inline ? buttons.inline : buttons.side, height: inline ? max(22, buttons.inline) : buttons.side)
     }.buttonStyle(MailButtonStyle())
       .help(marked ? L("removeFlag") : L("flagAsImportant"))
       .accessibilityLabel(L("important")).accessibilityValue(marked ? L("yes") : L("no"))
@@ -581,6 +587,7 @@ struct ImportantButton: View {
 }
 
 struct DialogButton: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String, primary: Bool, destructive: Bool, action: () -> Void
   init(_ title: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) {
     self.title = title
@@ -590,9 +597,8 @@ struct DialogButton: View {
   }
   var body: some View {
     Button(action: action) {
-      Text(title).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 12).frame(
-        height: 36
-      )
+      Text(title).font(.system(size: max(13, buttons.text), weight: .semibold))
+        .padding(.horizontal, 12).frame(minHeight: 36 + buttons.extra)
       .foregroundStyle(primary ? Color.white : (destructive ? Color.red : MailStyle.ink))
       .background(
         primary ? (destructive ? Color.red : Color.accentColor) : MailStyle.paper, in: RoundedRectangle(cornerRadius: 7)

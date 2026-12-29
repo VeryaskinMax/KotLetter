@@ -438,7 +438,7 @@ struct DiagnosticsPanel: View {
       }
       HStack {
         Spacer()
-        Button(L("done")) { model.sheet = nil }.buttonStyle(.borderedProminent).modifier(HandCursor())
+        Button(L("done")) { model.sheet = nil }.buttonStyle(MailControlButton(prominent: true))
           .dialogKey()
       }
     }.padding(3).frame(maxWidth: .infinity, alignment: .leading)

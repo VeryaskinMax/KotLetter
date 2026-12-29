@@ -135,7 +135,7 @@ struct ServerFolderMenu: View {
           .disabled(model.busy.contains(profile.id))
       } label: {
         Label(L("otherServerFolders", other.count), systemImage: "folder.badge.questionmark")
-          .font(.callout).foregroundStyle(.secondary)
+          .mailActionLabel().foregroundStyle(.secondary)
       }.menuStyle(.borderlessButton).padding(.horizontal, 12)
     }
   }

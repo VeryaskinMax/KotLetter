@@ -79,7 +79,7 @@ private final class FilePreviewWindow: NSWindow {
   private var preparing: Task<Void, Never>?
   private var prepared: FilePreview?
 
-  func show(_ item: FilePreview, accent: String) {
+  func show(_ item: FilePreview, model: MailModel) {
     close()
     let parent = NSApp.keyWindow ?? NSApp.mainWindow
     let screen = parent?.screen ?? NSScreen.main
@@ -97,7 +97,7 @@ private final class FilePreviewWindow: NSWindow {
     panel.title = (item.name as NSString).lastPathComponent
     panel.setAccessibilityIdentifier("preview-title")
     panel.contentMinSize = NSSize(width: min(360, size.width), height: min(240, size.height))
-    let content = FilePreviewContent(accent: accent) { [weak panel] in panel?.close() }
+    let content = FilePreviewContent(model: model) { [weak panel] in panel?.close() }
     let host = NSHostingView(rootView: content)
     host.sizingOptions = []
     panel.contentView = host
@@ -134,7 +134,7 @@ private final class FilePreviewWindow: NSWindow {
 }
 
 private struct FilePreviewContent: View {
-  let accent: String
+  @ObservedObject var model: MailModel
   let dismiss: () -> Void
   var url: URL?
   var failed = false
@@ -149,7 +149,8 @@ private struct FilePreviewContent: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
       Divider()
       Button(L("close"), action: dismiss).accessibilityIdentifier("close-preview").dialogKey().padding(.vertical, 10)
-    }.mailControls(accent: accent)
+    }.mailControls(accent: model.prefs.accent)
+      .environment(\.mailButtonSize, model.prefs.buttonSize)
       .onExitCommand { dismiss() }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in dismiss() }
   }

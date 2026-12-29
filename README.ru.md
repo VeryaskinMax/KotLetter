@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Почта для Mac и Android. Работайте с несколькими ящиками, ищите письма без интернета и переносите настройки на телефон по QR-коду.</p>
-<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.3">Android 1.3.3</a> · <a href="LICENSE">MIT</a></p>
-<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk">Android · APK</a> · <a href="#qr">Перенос по QR-коду</a></p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.1">Mac 1.3.1</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.3">Android 1.3.3</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/KotLetter-1.3.1-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk">Android · APK</a> · <a href="#qr">Перенос по QR-коду</a></p>
 
 ![Два тестовых профиля, список входящих и переписка из трёх писем в KotLetter](docs/screenshots/inbox-ru.png)
 
@@ -59,7 +59,7 @@ KotLetter подключается напрямую к вашим почтовы
 
 **macOS 14 и новее · Apple Silicon · Русский и английский языки**
 
-[Скачать DMG 1.3.0](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
+[Скачать DMG 1.3.1](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/KotLetter-1.3.1-arm64.dmg) · [Контрольные суммы](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/SHA256SUMS) · [Homebrew](#homebrew) · [Собрать из исходников](#сборка-из-исходников)
 
 ### Первый запуск из DMG
 
@@ -68,7 +68,7 @@ KotLetter подключается напрямую к вашим почтовы
 1. Скачайте DMG и `SHA256SUMS` из одного релиза. В папке с обоими файлами выполните команду ниже. Продолжайте, только если увидите `OK` и доверяете источнику. Контрольная сумма подтверждает совпадение файла с опубликованной сборкой.
 
    ```sh
-   grep '  KotLetter-1.3.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.3.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Закройте запущенную копию KotLetter, откройте образ, перетащите **KotLetter** в **«Программы»** и запустите оттуда.
@@ -141,6 +141,7 @@ kotletter
 - **Профили.** Потяните за название профиля, чтобы изменить его место в боковой панели. Сверните профиль и нажмите на счётчик, чтобы увидеть непрочитанные письма из разных папок. Черновики, спам и корзина не учитываются на значке в Dock.
 - **Переписки.** Разверните цепочку прямо в списке, откройте отдельное письмо или выделите всю переписку вместе со своими ответами. Под открытым письмом видны другие сообщения отправителя. Они подгружаются по мере прокрутки.
 - **Панели.** Ширину панелей можно менять мышью. Если закрыть письмо, список займёт освободившееся место.
+- **Размер кнопок на Mac.** В разделе **Настройки → Общие → Размер кнопок** выберите **Компактный**, **Обычный** (по умолчанию) или **Крупный** и нажмите **Сохранить**.
 - **Правила и метки.** Отмечайте важные письма флажком, назначайте цветные метки и перемещайте письма группами. При переносе можно создать правило для отправителя, применить его к уже полученным письмам и наблюдать за ходом переноса. Для каждого профиля можно отдельно включить повторение локальных операций с папками на сервере.
 
 ![Широкий список входящих с цветными метками, флажками и счётчиком писем в переписке](docs/screenshots/list-ru.png)

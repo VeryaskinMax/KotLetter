@@ -86,6 +86,7 @@
 "chooseLabel" = "Choose";
 "chooseLocalFolder" = "Choose local folder";
 "chooseSender" = "Choose sender";
+"clearSearch" = "Clear Search";
 "clearSelection" = "Clear Selection";
 "close" = "Close";
 "closeEnter" = "\n\nClose — Enter";
@@ -257,6 +258,10 @@
 "folderActions" = "Folder actions";
 "folderName" = "Folder name";
 "foldersToSync" = "Folders to Sync";
+"buttonSize" = "Button size";
+"buttonSize.compact" = "Compact";
+"buttonSize.regular" = "Regular";
+"buttonSize.large" = "Large";
 "fontSize" = "Font size";
 "fontSizeInPixels" = "Font size in pixels";
 "forExampleReview" = "For example, Review";

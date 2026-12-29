@@ -26,7 +26,7 @@ struct MailingShortcut: View {
               .progressViewStyle(.linear)
           }
         }.padding(.horizontal, 7).padding(.vertical, 4)
-      }.buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted)
+      }.buttonStyle(MailButtonStyle(action: true)).foregroundStyle(MailStyle.muted)
         .accessibilityIdentifier("open-mailings")
     }
   }
@@ -189,7 +189,7 @@ struct MailingReports: View {
           removal = Removal(profile: p, job: job)
         } label: {
           Label(L("deleteFromHistory"), systemImage: "trash").foregroundStyle(.red)
-            .font(.subheadline).padding(5).fixedSize()
+            .padding(.horizontal, 5).mailActionLabel().fixedSize()
         }.buttonStyle(MailButtonStyle()).disabled(busy || working)
           .help(busy ? L("pauseThisProfileSMailingFirstLabel") : L("deleteTheReportAndQueueKeeping"))
           .accessibilityIdentifier("mailing-remove")
@@ -270,7 +270,7 @@ struct MailingReports: View {
       } else {
         Text(L("queuedLabel")).foregroundStyle(MailStyle.muted)
       }
-    }.buttonStyle(MailButtonStyle()).padding(.vertical, 9)
+    }.buttonStyle(MailButtonStyle(action: true)).padding(.vertical, 9)
   }
 
   private func retry(_ p: Profile, _ job: MailingJob, _ pos: Int) {

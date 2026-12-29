@@ -1,4 +1,10 @@
-# KotLetter 1.3.3 for Android
+# KotLetter 1.3.1 for macOS
+
+- Buttons and click targets are larger by default in the message list, reader, editor and other panels.
+- Preview Compact, Regular or Large buttons in Settings → General → Button size. Message fonts stay the same.
+- Narrow panes wrap actions onto another row or switch to icons with tooltips.
+
+## KotLetter 1.3.3 for Android
 
 - Reclaim unreferenced draft attachments after editing, deleting or discarding a draft. Retain shared files and retry interrupted cleanup.
 - Finish applying QR settings across app lock and show the result when you return.

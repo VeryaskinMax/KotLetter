@@ -218,6 +218,18 @@ struct CleanupPolicy: Codable {
   var spamSince: Int64 = 0
 }
 
+enum MailButtonSize: String, CaseIterable {
+  case compact, regular, large
+
+  var title: String {
+    switch self {
+    case .compact: return L("buttonSize.compact")
+    case .regular: return L("buttonSize.regular")
+    case .large: return L("buttonSize.large")
+    }
+  }
+}
+
 struct Preferences: Codable {
   var cleanup: CleanupPolicy?
   // Active Keychain references for profiles newer than the recovered settings.
@@ -281,6 +293,12 @@ struct Preferences: Codable {
   }
   var grouped = false
   var accent = "Синий"
+  // Older settings omit this key. Ignore unfamiliar values from newer versions.
+  private var buttonSizeName: String?
+  var buttonSize: MailButtonSize {
+    get { buttonSizeName.flatMap(MailButtonSize.init(rawValue:)) ?? .regular }
+    set { buttonSizeName = newValue.rawValue }
+  }
   var sidebar = 13.0
   var list = 13.0
   var message = 14.0

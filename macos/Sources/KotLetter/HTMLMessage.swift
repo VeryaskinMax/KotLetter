@@ -36,7 +36,7 @@ struct ProtectedMessageBody: View {
   @ViewBuilder private func imageActions(_ key: String) -> some View {
     Label(L("remoteImagesAreHidden"), systemImage: "photo").foregroundStyle(MailStyle.muted)
     Button(L("showImages")) { revealed = key }
-      .buttonStyle(MailButtonStyle()).foregroundStyle(Color.accentColor)
+      .buttonStyle(MailButtonStyle(action: true)).foregroundStyle(Color.accentColor)
       .accessibilityIdentifier("images-once")
   }
 }

@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+private extension MailButtonSize {
+  var menuRow: CGFloat { 33 + extra * 2 }
+}
+
 struct SidebarCommand {
   let title: String, symbol: String
   var destructive = false
@@ -59,6 +63,7 @@ struct SidebarMenuEvents: NSViewRepresentable {
 }
 
 struct SidebarPopup: View {
+  @Environment(\.mailButtonSize) private var buttons
   let menu: SidebarMenu
   let close: () -> Void
   @EnvironmentObject var m: MailModel
@@ -66,8 +71,8 @@ struct SidebarPopup: View {
   @ViewState private var active: Int?
   var body: some View {
     GeometryReader { area in
-      let width: CGFloat = menu.commands.contains { $0.title.count > 23 } ? 250 : 203
-      let height = CGFloat(menu.commands.count * 35 + 8)
+      let width: CGFloat = (menu.commands.contains { $0.title.count > 23 } ? 250 : 203) + buttons.extra * 12
+      let height = CGFloat(menu.commands.count) * (buttons.menuRow + 2) + 8
       ZStack(alignment: .topLeading) {
         Color.clear.contentShape(Rectangle()).onTapGesture(perform: close)
         VStack(spacing: 2) {
@@ -101,6 +106,7 @@ struct SidebarPopup: View {
 }
 
 struct ChoiceRow<Icon: View>: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String, active: Bool, selected: Bool, destructive: Bool
   let accent: Color
   let action: () -> Void
@@ -109,11 +115,11 @@ struct ChoiceRow<Icon: View>: View {
     let tint = destructive ? Color.red : accent
     Button(action: action) {
       HStack(spacing: 8) {
-        icon().frame(width: 17)
+        icon().font(.system(size: buttons.icon)).frame(width: buttons.icon + 4)
         Text(title).lineLimit(1)
         Spacer(minLength: 4)
-        if selected { Image(systemName: "checkmark").font(.caption.bold()) }
-      }.font(.system(size: 13)).padding(.horizontal, 9).frame(height: 33)
+        if selected { Image(systemName: "checkmark").font(.system(size: buttons.text - 2, weight: .bold)) }
+      }.font(.system(size: buttons.text)).padding(.horizontal, 9).frame(height: buttons.menuRow)
         .foregroundStyle(destructive || active || selected ? tint : MailStyle.ink)
         .background(active ? tint.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 5))
         .contentShape(Rectangle())
@@ -124,6 +130,7 @@ struct ChoiceRow<Icon: View>: View {
 
 // A popover keeps the choices usable inside sheets, narrow panels and scroll views.
 struct ChoiceMenu<Trigger: View>: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String, choices: [String]
   var selected = ""
   var label: (String) -> String = { $0 }
@@ -169,7 +176,8 @@ struct ChoiceMenu<Trigger: View>: View {
               }
             }.padding(5)
           }.onChange(of: active) { if let active { proxy.scrollTo(active) } }
-        }.frame(width: width, height: min(320, CGFloat(choices.count * 35 + (separateLast ? 12 : 8))))
+        }.frame(width: width + buttons.extra * 10,
+                height: min(320, CGFloat(choices.count) * (buttons.menuRow + 2) + (separateLast ? 12 : 8)))
           .background(MailStyle.paper).focusable().focusEffectDisabled().focused($focused)
           .onAppear { focused = true }
           .onExitCommand { open = false }
@@ -183,12 +191,13 @@ struct ChoiceMenu<Trigger: View>: View {
 }
 
 struct ChoiceCaption: View {
+  @Environment(\.mailButtonSize) private var buttons
   let text: String
   var body: some View {
     HStack(spacing: 6) {
       Text(text).lineLimit(1)
       Spacer(minLength: 2)
-      Image(systemName: "chevron.down").font(.caption)
-    }.frame(minHeight: 28)
+      Image(systemName: "chevron.down").font(.system(size: buttons.text - 2))
+    }.mailActionLabel().frame(minHeight: 28)
   }
 }

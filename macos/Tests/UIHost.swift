@@ -54,6 +54,7 @@ import SwiftUI
         secrets[other.key] = Credentials(smtp: Secret(login: "second", password: "fixture"))
         try model.replace(other)
       }
+      if CommandLine.arguments.contains("--narrow-fixture") { model.prefs.sidebarWidth = 420 }
       if CommandLine.arguments.contains("--scroll-fixture") { model.prefs.size = CommandLine.arguments.contains("--measure-scroll") ? 100 : 25 }
       if CommandLine.arguments.contains("--three-profiles") {
         for (index, service) in [MailProvider.custom, .yandex, .gmail].enumerated() {
@@ -145,11 +146,14 @@ import SwiftUI
             .padding(6).onDrag { NSItemProvider(object: model.paths.root.appendingPathComponent("пример.txt") as NSURL) }
             .accessibilityIdentifier("test-drag-file")
         }
-      }.frame(minWidth: 950, minHeight: 620)
+      }.frame(minWidth: CommandLine.arguments.contains("--narrow-fixture") ? 900 : 950, minHeight: 620)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
           try? FileManager.default.removeItem(at: fixtureRoot)
         }
         .task {
+          if CommandLine.arguments.contains("--narrow-fixture") {
+            NSApp.windows.first { $0.title == "KotLetter UI Test" }?.setContentSize(NSSize(width: 900, height: 680))
+          }
           if CommandLine.arguments.contains("--sidebar-fixture") {
             do {
               for p in model.prefs.profiles {

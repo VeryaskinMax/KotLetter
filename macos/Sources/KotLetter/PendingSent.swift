@@ -120,11 +120,11 @@ struct PendingSentIndicator: View {
       Button { show = true } label: {
         HStack(spacing: 5) {
           Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-          Text(L("sendingUnconfirmed")).font(.caption.weight(.semibold))
+          Text(L("sendingUnconfirmed")).fontWeight(.semibold)
             .fixedSize(horizontal: false, vertical: true)
           if messages.count > 1 { Text("\(messages.count)").font(.caption.bold()) }
-          Image(systemName: "chevron.right").font(.caption2)
-        }.padding(7).background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+          Image(systemName: "chevron.right").font(.system(size: m.prefs.buttonSize.text - 2))
+        }.padding(7).mailActionLabel().background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
       }.buttonStyle(MailButtonStyle()).padding(.horizontal, 4)
         .help(L("checkDeliveryWithoutResending"))
         .accessibilityIdentifier("pending-sent")

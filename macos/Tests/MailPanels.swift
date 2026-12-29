@@ -644,6 +644,76 @@ if CommandLine.arguments.contains("--unread-thread") {
   print("PASS grouped unread indicator marks conversation read without opening it")
   exit(0)
 }
+if CommandLine.arguments.contains("--button-sizes") {
+  // Pass --scroll-fixture to the host. For minimum width use --narrow-fixture
+  // on both processes. With -KotLetterLanguage en, pass --english to this test.
+  let english = CommandLine.arguments.contains("--english")
+  let narrow = CommandLine.arguments.contains("--narrow-fixture")
+  wait("загрузка списка") { row("Письмо 100") != nil }
+  guard let item = row("Письмо 100") else { fail("Первая строка") }
+  let letter = string(item, kAXIdentifierAttribute)
+  let checkbox = "select-" + letter.dropFirst("letter-".count)
+  press(letter)
+  wait("открытое письмо") { control("close-reader") != nil }
+  press("select-page")
+  let clear = english ? "action-Clear Selection" : "action-Снять выделение"
+  wait("массовые действия") { control(clear) != nil }
+  func bounds(_ id: String) -> CGRect {
+    guard let e = control(id) else { fail(id) }
+    return rect(e)
+  }
+  func verify(_ size: CGFloat, _ inline: CGFloat) {
+    wait("размеры в списке и открытом письме") {
+      abs(bounds("close-reader").width - size) <= 1 && abs(bounds(clear).width - size) <= 1
+        && abs(bounds(checkbox).width - inline) <= 1
+    }
+    let left = bounds("sidebar-divider").maxX, right = bounds("list-divider").minX
+    var frames: [CGRect] = []
+    if narrow && right - left >= 220 { fail("Не достигнута минимальная ширина списка") }
+    let actions = english
+      ? ["popup-Select Messages", "action-Read", "action-Unread", "popup-Move to Folder",
+         "action-Forward", "action-Mark as Spam", "action-Trash", "action-Next page", "action-Previous page"]
+      : ["popup-Выбор писем", "action-Прочитано", "action-Непрочитано", "popup-Переместить в папку",
+         "action-Переслать", "action-Это спам", "action-В корзину", "action-Следующая страница", "action-Предыдущая страница"]
+    for id in ["group-threads", "important-only", "select-page"] + actions + [clear] {
+      let frame = bounds(id)
+      if frame.minX < left - 1 || frame.maxX > right + 1 ||
+        frames.contains(where: { $0.intersects(frame.insetBy(dx: 1, dy: 1)) }) {
+        fail("Кнопка перекрыта или вне списка: " + id + " " + String(describing: frame))
+      }
+      frames.append(frame)
+    }
+    print("PASS reader and batch controls", size, "row", inline, "list width", right-left)
+  }
+  func choose(_ key: String, _ current: String, save: Bool) {
+    press("settings")
+    wait("сохранённый размер " + current) {
+      control("button-size").map { string($0, kAXValueAttribute) == current } == true
+    }
+    press("button-size")
+    wait("меню размеров") { control("choice-" + key) != nil }
+    press("choice-" + key)
+    if save {
+      press("save-general")
+      wait("сохранение размера") { text(english ? "Settings saved." : "Настройки сохранены.") }
+    }
+    press("done-settings")
+    wait("настройки закрыты") { control("done-settings") == nil }
+  }
+  verify(30, 25)
+  choose("large", english ? "Regular" : "Обычный", save: false)
+  verify(30, 25)
+  choose("large", english ? "Regular" : "Обычный", save: true)
+  verify(36, 30)
+  choose("compact", english ? "Large" : "Крупный", save: true)
+  verify(22, 20)
+  choose("regular", english ? "Compact" : "Компактный", save: true)
+  verify(30, 25)
+  press(clear)
+  press("close-reader")
+  wait("возврат к списку") { control("close-reader") == nil && control(clear) == nil }
+  exit(0)
+}
 wait("первая страница") { text("1–25 из 100") }
 guard control("test-unread-badge").map({ string($0,kAXValueAttribute) == "0" }) == true,
       control("folder-Черновики").map({ string($0,kAXDescriptionAttribute).contains("3") }) == true else { fail("Счётчики черновиков и Dock") }

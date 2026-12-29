@@ -18,7 +18,7 @@ struct PrivacyPanel: View {
               Text(mode.title)
               Spacer()
             }.padding(.vertical, 4).contentShape(Rectangle())
-          }.buttonStyle(MailButtonStyle())
+          }.buttonStyle(MailButtonStyle(action: true))
             .accessibilityAddTraits(model.prefs.imageLoading == mode ? .isSelected : [])
             .accessibilityIdentifier("external-images-" + mode.rawValue)
         }
@@ -47,7 +47,7 @@ struct PrivacyPanel: View {
                     guard let i = next.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
                     next.profiles[i].imageSenders?.removeAll { $0 == address }
                   }
-                }.buttonStyle(MailButtonStyle()).foregroundStyle(.red)
+                }.buttonStyle(MailButtonStyle(action: true)).foregroundStyle(.red)
               }
             }
           }
@@ -61,7 +61,7 @@ struct PrivacyPanel: View {
     HStack {
       Text(L("changesAreSavedImmediately")).font(.caption).foregroundStyle(MailStyle.muted)
       Spacer()
-      Button(L("done")) { model.sheet = nil }.buttonStyle(.borderedProminent).modifier(HandCursor())
+      Button(L("done")) { model.sheet = nil }.buttonStyle(MailControlButton(prominent: true))
         .dialogKey()
     }
   }

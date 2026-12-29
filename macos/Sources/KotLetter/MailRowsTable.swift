@@ -2,22 +2,26 @@ import AppKit
 import SwiftUI
 
 enum MailListLayout: Equatable {
-  case columns, stacked, outline
+  case columns, stacked, outline, narrow
 
   init(width: CGFloat, font: Double) {
     // At larger text sizes leave room for both the sender and a readable subject.
     let scale = max(1, font / 15)
     if width >= 760 * scale { self = .columns }
     else if width >= 480 * scale { self = .stacked }
-    else { self = .outline }
+    else if width >= 310 { self = .outline }
+    else { self = .narrow }
   }
 
-  func height(font: Double, group: Bool) -> CGFloat {
+  func height(font: Double, group: Bool, buttons: MailButtonSize = .regular) -> CGFloat {
     let line = ceil(font * 1.3)
+    // In narrow rows the hover actions and the thread count can occupy two lines.
+    let actionLine = max(line, buttons.inline)
     switch self {
-    case .columns: return max(58, 2 * line + 12)
-    case .stacked: return max(78, 3 * line + 14)
-    case .outline: return group ? max(48, line + 18) : max(58, 2 * line + 12)
+    case .columns: return max(58, (group ? actionLine : line) + line + 12)
+    case .stacked: return max(78, actionLine + (group ? actionLine : line) + line + 14)
+    case .outline: return group ? max(48, actionLine + 18) : max(58, actionLine + line + 12)
+    case .narrow: return max(58, actionLine + (group ? actionLine : line) + 12)
     }
   }
 
@@ -47,6 +51,7 @@ struct MailRowsTable<Row: View>: NSViewRepresentable {
   struct Appearance: Equatable {
     let layout: MailListLayout
     let listFont: Double
+    let buttons: MailButtonSize
     let grouped: Bool
     let accent: String
     let scheme: ColorScheme
@@ -115,6 +120,7 @@ struct MailRowsTable<Row: View>: NSViewRepresentable {
       let old = list
       list = next
       let layoutChanged = old.appearance.layout != next.appearance.layout || old.appearance.listFont != next.appearance.listFont
+        || old.appearance.buttons != next.appearance.buttons
       let expansionChanged = old.expanded != next.expanded
       let rowsChanged = old.rows != next.rows
       let appended = !positions.isEmpty && !expansionChanged && next.rows.count > old.rows.count
@@ -200,7 +206,7 @@ struct MailRowsTable<Row: View>: NSViewRepresentable {
       let font = list.appearance.listFont
       let p = positions[row]
       let height = p.child == nil
-        ? list.appearance.layout.height(font: font, group: list.rows[p.parent].Count > 1)
+        ? list.appearance.layout.height(font: font, group: list.rows[p.parent].Count > 1, buttons: list.appearance.buttons)
         : MailListLayout.memberHeight(font)
       return height + 1 + (p.day ? 29 : 0)
     }

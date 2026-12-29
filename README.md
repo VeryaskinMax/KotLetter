@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/kotletter.png" width="88" alt=""></p>
 <h1 align="center">KotLetter</h1>
 <p align="center">Email for Mac and Android. Manage multiple accounts, search downloaded mail offline and set up your phone with a QR code.</p>
-<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.0">Mac 1.3.0</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.3">Android 1.3.3</a> · <a href="LICENSE">MIT</a></p>
-<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/v1.3.1">Mac 1.3.1</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/tag/android-v1.3.3">Android 1.3.3</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/KotLetter-1.3.1-arm64.dmg">Mac · DMG</a> · <a href="https://github.com/VeryaskinMax/KotLetter/releases/download/android-v1.3.3/KotLetter-1.3.3-arm64.apk">Android · APK</a> · <a href="#qr">QR setup</a></p>
 
 ![Two demo accounts, a compact inbox and a three-message conversation in KotLetter](docs/screenshots/inbox-en.png)
 
@@ -59,7 +59,7 @@ Local test builds use a different signing certificate. Save any unsynced drafts 
 
 **macOS 14 or later · Apple Silicon · English and Russian**
 
-[Download the 1.3.0 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/KotLetter-1.3.0-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.0/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
+[Download the 1.3.1 disk image](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/KotLetter-1.3.1-arm64.dmg) · [Checksums](https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/SHA256SUMS) · [Homebrew](#homebrew) · [Build from source](#build-from-source)
 
 ### First launch from the DMG
 
@@ -68,7 +68,7 @@ KotLetter uses a local signing certificate. Apple has not notarized this build a
 1. Download the DMG and `SHA256SUMS` from the same release. In their directory, run the command below. Proceed only if it prints `OK` and you trust the source. A checksum confirms that the download matches the release.
 
    ```sh
-   grep '  KotLetter-1.3.0-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
+   grep '  KotLetter-1.3.1-arm64.dmg$' SHA256SUMS | shasum -a 256 -c -
    ```
 
 2. Quit any running copy, open the disk image, drag **KotLetter** into **Applications** and launch it from there.
@@ -140,6 +140,7 @@ Switching scope keeps your query and clears the selection. Choose one profile or
 - **Profiles.** Drag a profile name to reorder the sidebar. Collapse a profile and click its unread counter to see unread messages across its folders. Drafts, Spam and Trash do not contribute to the Dock badge.
 - **Conversations.** Expand a thread in the list, open a particular reply or select the whole conversation, including your own replies. Other messages from the same sender appear below the reader and load in batches as you scroll.
 - **Layout.** Drag either divider to resize the panels. Close the reader to give the list more space for senders, subjects and previews.
+- **Button size on Mac.** Go to **Settings → General → Button size**, choose **Compact**, **Regular** (default) or **Large**, then click **Save**.
 - **Rules and labels.** Flag messages, give them colored labels or move a selection. When you create a sender rule during a move, you can also apply it to existing mail and follow the progress. Scope folder changes separately for each account.
 
 ![Full-width inbox with thread counts, flagged messages and labels](docs/screenshots/list-en.png)

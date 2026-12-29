@@ -132,6 +132,16 @@ import Foundation
     try model.save(prefs)
     let migrated = try paths.read()
     precondition(migrated.imageLoading == .ask && !migrated.allowLogoRequests)
+    precondition(Preferences().buttonSize == .regular && migrated.buttonSize == .regular)
+    for size in MailButtonSize.allCases {
+      prefs.buttonSize = size
+      try model.save(prefs)
+      let restored = try paths.read()
+      precondition(restored.buttonSize == size && restored.profiles.map(\.id) == [a.id, b.id])
+      precondition(restored.sidebar == migrated.sidebar && restored.list == migrated.list && restored.message == migrated.message)
+    }
+    precondition(MailButtonSize.compact.side < MailButtonSize.regular.side && MailButtonSize.regular.side < MailButtonSize.large.side)
+    print("PASS button sizes persist independently of font settings and default to regular for older profiles")
     prefs.downloadSenderLogos = true
     precondition(!migrated.allowsImages(from: address, in: a.id))
     precondition(migrated.allowsImages(from: address, in: a.id, requested: true))

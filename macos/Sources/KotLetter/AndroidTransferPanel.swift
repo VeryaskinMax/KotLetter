@@ -43,7 +43,7 @@ struct AndroidTransferPanel: View {
               session.authorize { offer, refs in
                 try offer.passwordFrame(refs, profiles: model.prefs.profiles, credentials: model.credentials(for:))
               }
-            }.buttonStyle(.borderedProminent).accessibilityIdentifier("android-transfer-password-approve")
+            }.buttonStyle(MailControlButton(prominent: true)).accessibilityIdentifier("android-transfer-password-approve")
           }
         }
       case .waiting(let image):
@@ -67,7 +67,7 @@ struct AndroidTransferPanel: View {
           HStack(spacing: 14) {
             cancel
             Button(L("transferApprove"), action: approve)
-              .buttonStyle(.borderedProminent).accessibilityIdentifier("android-transfer-approve")
+              .buttonStyle(MailControlButton(prominent: true)).accessibilityIdentifier("android-transfer-approve")
           }
         }
       case .sent:
@@ -75,7 +75,7 @@ struct AndroidTransferPanel: View {
           Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.green)
           Text(L("transferSent")).font(.title3.bold())
           Text(L("transferFinishPhone")).foregroundStyle(MailStyle.muted)
-          Button(L("done")) { reset() }.buttonStyle(.borderedProminent)
+          Button(L("done")) { reset() }.buttonStyle(MailControlButton(prominent: true))
         }
       case .failed(let issue):
         center {
@@ -128,7 +128,7 @@ struct AndroidTransferPanel: View {
         Text(L("transferSameNetwork")).foregroundStyle(MailStyle.muted)
         Spacer()
         Button(L("transferShowQR"), action: start)
-          .buttonStyle(.borderedProminent).accessibilityIdentifier("android-transfer-start")
+          .buttonStyle(MailControlButton(prominent: true)).accessibilityIdentifier("android-transfer-start")
           .disabled(!selection.settings && model.prefs.profiles.allSatisfy { selection.omittedProfiles.contains($0.id) })
       }
     }

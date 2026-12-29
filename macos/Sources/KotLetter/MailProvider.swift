@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ProfileMenuField: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String
   let choices: [String]
   let selected: String
@@ -23,8 +24,8 @@ struct ProfileMenuField: View {
           icon(selected)
           Text(label(selected)).lineLimit(1)
           Spacer()
-          Image(systemName: "chevron.down").font(.caption)
-        }.padding(.horizontal, 10).frame(height: 35)
+          Image(systemName: "chevron.down").font(.system(size: buttons.text - 2))
+        }.padding(.horizontal, 10).mailActionLabel().frame(minHeight: 35)
           .background(MailStyle.paper, in: RoundedRectangle(cornerRadius: 6))
           .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MailStyle.line))
       }
@@ -33,10 +34,11 @@ struct ProfileMenuField: View {
 }
 
 struct ProfileActionStyle: ButtonStyle {
+  @Environment(\.mailButtonSize) private var buttons
   let primary: Bool
   @Environment(\.isEnabled) private var enabled
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.subheadline.bold()).padding(.horizontal, 12).frame(height: 35)
+    configuration.label.font(.system(size: buttons.text, weight: .bold)).padding(.horizontal, 12).frame(minHeight: 35 + buttons.extra)
       .foregroundStyle(primary ? .white : MailStyle.ink)
       .background(primary ? Color.accentColor : MailStyle.paper, in: RoundedRectangle(cornerRadius: 7))
       .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(primary ? .clear : MailStyle.line))
@@ -46,6 +48,7 @@ struct ProfileActionStyle: ButtonStyle {
 }
 
 struct ProfileDisclosure<Content: View>: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String
   let id: String
   @Binding var expanded: Bool
@@ -60,10 +63,10 @@ struct ProfileDisclosure<Content: View>: View {
     VStack(alignment: .leading, spacing: 4) {
       Button { expanded.toggle() } label: {
         HStack(spacing: 7) {
-          Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width: 12)
+          Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.system(size: buttons.text - 2, weight: .bold)).frame(width: buttons.text)
           Text(title)
           Spacer()
-        }.padding(.horizontal, 6).frame(minHeight: 30).contentShape(Rectangle())
+        }.padding(.horizontal, 6).mailActionLabel().frame(minHeight: 30).contentShape(Rectangle())
       }.buttonStyle(MailButtonStyle()).accessibilityIdentifier(id)
         .accessibilityValue(expanded ? L("expanded") : L("collapsed"))
       if expanded { content.padding(.leading, 7) }

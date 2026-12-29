@@ -52,7 +52,7 @@ struct RulesPanel: View {
   }
   private func icon(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View
   {
-    Button(action: action) { Image(systemName: symbol).frame(width: 24, height: 26) }
+    Button(action: action) { Image(systemName: symbol).mailIcon() }
       .buttonStyle(MailButtonStyle()).foregroundStyle(symbol == "trash" ? Color.red : MailStyle.muted).help(title)
       .accessibilityLabel(title)
   }
@@ -245,7 +245,7 @@ struct RulesPanel: View {
       Button {
         _ = save { $0.rules[i].enabled.toggle() }
       } label: {
-        Text(rule.enabled ? L("enabled") : L("disabled")).font(.caption).padding(5)
+        Text(rule.enabled ? L("enabled") : L("disabled")).padding(5).mailActionLabel()
           .foregroundStyle(rule.enabled ? Color.green : MailStyle.muted)
           .background(
             rule.enabled ? Color.green.opacity(0.13) : MailStyle.field,

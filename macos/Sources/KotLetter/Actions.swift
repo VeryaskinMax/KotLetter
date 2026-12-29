@@ -39,6 +39,7 @@ struct CreateFolderPanel: View {
 }
 struct ComposePanel: View {
   @EnvironmentObject var m: MailModel
+  @Environment(\.mailButtonSize) private var buttons
   @StateObject var editor = EditorHandle()
   @StateObject private var directory = RecipientDirectory()
   @ViewState var issue = ""
@@ -80,8 +81,8 @@ struct ComposePanel: View {
         HStack(spacing: 4) {
           Text(L("from")).foregroundStyle(MailStyle.muted)
           Text(verbatim: m.draft.from).lineLimit(1).truncationMode(.middle)
-          Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-        }.font(.caption).foregroundStyle(.tint).padding(.horizontal, 6).frame(height: 24)
+          Image(systemName: "chevron.down").font(.system(size: buttons.text - 2, weight: .semibold))
+        }.lineLimit(1).foregroundStyle(.tint).padding(.horizontal, 6).frame(minHeight: 24).mailActionLabel()
           .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
       }.disabled(awaitingConfirmation)
     } else {
@@ -124,18 +125,18 @@ struct ComposePanel: View {
       })
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
-        Text(isMailing ? L("mailing") : m.draft.forwardSource != nil ? L("forward") : m.draft.parent.isEmpty ? L("newMessage") : L("reply")).font(.headline)
+        Text(isMailing ? L("mailing") : m.draft.forwardSource != nil ? L("forward") : m.draft.parent.isEmpty ? L("newMessage") : L("reply")).font(.headline).lineLimit(1)
         senderField
         Spacer()
         if m.draft.forwardSource != nil {
           Button { Task { await m.returnFromForward() } } label: {
-            Label(L("back"), systemImage: "arrow.left")
+            AdaptiveActionLabel(L("back"), "arrow.left")
           }.help(L("saveTheDraftAndReturnTo")).accessibilityIdentifier("forward-back")
         }
         Button {
           close()
         } label: {
-          Image(systemName: "xmark").padding(6)
+          Image(systemName: "xmark").mailIcon()
         }
         .help(L("saveAndClose")).accessibilityIdentifier("compose-save")
       }.buttonStyle(MailButtonStyle()).padding(.horizontal, 12).frame(height: 44)
@@ -183,7 +184,7 @@ struct ComposePanel: View {
         HStack(spacing: 2) {
           Button {
             guard let url else { m.alert = L("attachmentUnavailable"); return }
-            preview.show(FilePreview(source: url, name: name, received: managed, paths: m.paths), accent: m.prefs.accent)
+            preview.show(FilePreview(source: url, name: name, received: managed, paths: m.paths), model: m)
           } label: {
             HStack(spacing: 6) {
               Label(name, systemImage: "paperclip").lineLimit(1).truncationMode(.middle)
@@ -191,14 +192,14 @@ struct ComposePanel: View {
                 Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
                   .font(.caption).foregroundStyle(MailStyle.muted).fixedSize()
               }
-              Image(systemName: "eye").foregroundStyle(.tint)
-            }.padding(6)
+              Image(systemName: "eye").font(.system(size: buttons.icon)).foregroundStyle(.tint)
+            }.padding(6).mailActionLabel()
           }.help(L("previewAttachment")).accessibilityLabel(L("previewPrefix") + name)
             .accessibilityIdentifier("compose-preview-" + name)
           Button {
             fields.wrappedValue.paths.removeAll { $0 == p }
           } label: {
-            Image(systemName: "xmark").padding(6)
+            Image(systemName: "xmark").mailIcon()
           }.help(L("removeAttachment")).accessibilityLabel(L("removeAttachmentPrefix") + name)
             .accessibilityIdentifier("compose-remove-" + name)
         }.buttonStyle(MailButtonStyle()).background(
@@ -209,7 +210,7 @@ struct ComposePanel: View {
         PendingSentIndicator(profile: p, draftKey: key)
       } else if !issue.isEmpty { Text(issue).foregroundStyle(.secondary) }
       Divider()
-      HStack(spacing: 10) {
+      HStack(spacing: 6) {
         Button {
           submitted = true
           if isMailing {
@@ -221,10 +222,11 @@ struct ComposePanel: View {
             confirm = [toError, ccError, subjectError, bodyError].allSatisfy { $0 == nil }
           }
         } label: {
-          Label(isMailing ? L("review") : L("send"), systemImage: isMailing ? "eye" : "paperplane").font(.subheadline.bold()).foregroundStyle(.white)
-            .padding(.horizontal, 12).frame(height: 36).background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7))
+          AdaptiveActionLabel(isMailing ? L("review") : L("send"), isMailing ? "eye" : "paperplane")
+            .bold().foregroundStyle(.white).padding(.horizontal, 10).frame(height: 36 + buttons.extra)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 7))
         }
-        .fixedSize().accessibilityIdentifier("compose-submit").buttonStyle(MailButtonStyle())
+        .accessibilityIdentifier("compose-submit").buttonStyle(MailButtonStyle())
         .disabled(awaitingConfirmation)
         .keyboardShortcut(.return, modifiers: .command)
 
@@ -235,10 +237,7 @@ struct ComposePanel: View {
             attach(panel.urls)
           }
         } label: {
-          ViewThatFits {
-            Label(L("attachFiles"), systemImage: "paperclip").fixedSize()
-            Image(systemName: "paperclip").help(L("attachFiles"))
-          }
+          AdaptiveActionLabel(L("attachFiles"), "paperclip")
         }
         .buttonStyle(MailButtonStyle())
         ViewThatFits {
@@ -315,7 +314,7 @@ struct ComposePanel: View {
               send()
             }.accessibilityIdentifier("confirm-send").dialogKey()
           }
-        }.padding(20).frame(width: 350).background(MailStyle.paper)
+        }.padding(20).frame(width: 350 + 16 * buttons.extra).background(MailStyle.paper)
           .foregroundStyle(MailStyle.ink).mailControls(accent: m.prefs.accent)
       }
   }
@@ -352,6 +351,8 @@ struct ComposePanel: View {
 
 struct EditorToolbar: View {
   @ObservedObject var editor: EditorHandle
+  @Environment(\.mailButtonSize) private var buttons
+  private var side: CGFloat { max(28, buttons.side) }
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 2) { history; separation; typography; separation; styling; separation; insertions }
@@ -359,6 +360,13 @@ struct EditorToolbar: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 2) { history; separation; typography }
         HStack(spacing: 2) { styling; separation; insertions }
+      }.fixedSize(horizontal: true, vertical: false)
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: side, maximum: side), spacing: 2)],
+                alignment: .leading, spacing: 2) {
+        history
+        typography
+        styling
+        insertions
       }
     }.padding(.horizontal, 10).padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading).background(MailStyle.sidebar)
@@ -366,7 +374,7 @@ struct EditorToolbar: View {
         Button(L("close")) { editor.imageError = nil }.keyboardShortcut(.defaultAction)
       } message: { Text((editor.imageError ?? "") + L("closeEnter")) }
   }
-  private var separation: some View { Divider().frame(height: 17).padding(.horizontal, 3) }
+  private var separation: some View { Divider().frame(height: buttons.icon + 4).padding(.horizontal, 3) }
   @ViewBuilder private var history: some View {
     command(L("undo"), "arrow.uturn.backward", "undo", "⌘Z")
     command(L("redo"), "arrow.uturn.forward", "redo", "⇧⌘Z")
@@ -403,7 +411,8 @@ struct EditorToolbar: View {
       case "underline": Text(L("editor.underlineLetter")).underline()
       default: Image(systemName: symbol)
       }
-    }.frame(width: 27, height: 28).contentShape(Rectangle()).foregroundStyle(MailStyle.muted)
+    }.font(.system(size: buttons.icon)).frame(width: side, height: side)
+      .contentShape(Rectangle()).foregroundStyle(MailStyle.muted)
   }
   private func command(_ title: String, _ symbol: String, _ name: String, _ shortcut: String = "") -> some View {
     let selected = editor.selection.commands.contains(name)
@@ -421,8 +430,8 @@ struct EditorToolbar: View {
                       label: { key in choices.first { $0.1 == key }?.0 ?? key },
                       symbol: { _ in symbol }, width: numeric ? 130 : 215,
                       choose: { editor.format(name, $0) }) {
-      if numeric { Text(current).monospacedDigit().frame(minWidth: 29, minHeight: 28) }
-      else if current != "p" { Text(current.uppercased()).bold().frame(width: 27, height: 28) }
+      if numeric { Text(current).monospacedDigit().mailActionLabel().frame(minWidth: side, minHeight: side) }
+      else if current != "p" { Text(current.uppercased()).bold().mailActionLabel().frame(minWidth: side, minHeight: side) }
       else { icon(symbol) }
     }.fixedSize()
       .modifier(HandCursor()).help(title).accessibilityLabel(title).accessibilityValue(current)
@@ -430,6 +439,7 @@ struct EditorToolbar: View {
 }
 
 private struct EditorPalette: View {
+  @Environment(\.mailButtonSize) private var buttons
   let title: String
   let symbol: String
   let current: String
@@ -451,26 +461,26 @@ private struct EditorPalette: View {
   var body: some View {
     Button { open.toggle() } label: {
       VStack(spacing: 1) {
-        Image(systemName: symbol)
-        RoundedRectangle(cornerRadius: 1).fill(color(current)).frame(width: 16, height: 3)
+        Image(systemName: symbol).font(.system(size: buttons.icon))
+        RoundedRectangle(cornerRadius: 1).fill(color(current)).frame(width: buttons.icon + 3, height: 3)
           .overlay(Rectangle().strokeBorder(MailStyle.muted.opacity(0.4), lineWidth: 0.5))
-      }.frame(width: 27, height: 28)
+      }.frame(width: max(28, buttons.side), height: max(28, buttons.side))
     }.buttonStyle(MailButtonStyle()).accessibilityLabel(title).accessibilityValue(current).help(title)
       .popover(isPresented: $open) {
         VStack(alignment: .leading, spacing: 6) {
-          LazyVGrid(columns: Array(repeating: GridItem(.fixed(20), spacing: 3), count: 8), spacing: 3) {
+          LazyVGrid(columns: Array(repeating: GridItem(.fixed(buttons.inline), spacing: 3), count: 8), spacing: 3) {
             ForEach(Self.swatches, id: \.self) { hex in
               let value = "#" + hex
               Button { open = false; apply(value) } label: {
-                RoundedRectangle(cornerRadius: 3).fill(color(hex)).frame(width: 20, height: 20)
+                RoundedRectangle(cornerRadius: 3).fill(color(hex)).frame(width: buttons.inline, height: buttons.inline)
                   .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.gray.opacity(0.48)))
-                  .overlay { if value == current { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white).shadow(color: .black, radius: 1) } }
+                  .overlay { if value == current { Image(systemName: "checkmark").font(.system(size: buttons.text, weight: .bold)).foregroundStyle(.white).shadow(color: .black, radius: 1) } }
               }.buttonStyle(.plain).modifier(HandCursor()).help(value).accessibilityLabel(title + " " + value)
                 .accessibilityAddTraits(value == current ? .isSelected : [])
             }
           }
           if allowsClear {
-            Button(L("noHighlight")) { open = false; apply("transparent") }.buttonStyle(MailButtonStyle())
+            Button(L("noHighlight")) { open = false; apply("transparent") }.buttonStyle(MailButtonStyle(action: true))
           }
         }.padding(9)
       }

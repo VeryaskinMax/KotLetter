@@ -27,44 +27,9 @@ private struct SuggestionKeys: NSViewRepresentable {
   func updateNSView(_ view: Observer, context: Context) { view.handle = handle }
 }
 
-private struct ChipLayout: Layout {
-  private func layout(_ subviews: Subviews, width: CGFloat, origin: CGPoint, place: Bool) -> CGSize
-  {
-    var x: CGFloat = 0
-    var y: CGFloat = 0
-    var line: CGFloat = 0
-    for (index, view) in subviews.enumerated() {
-      let input = index == subviews.count - 1
-      var size = view.sizeThatFits(.unspecified)
-      size.width = min(width, input ? 120 : size.width)
-      if x > 0 && x + size.width > width {
-        y += line + 4
-        x = 0
-        line = 0
-      }
-      if input { size.width = max(0, width - x) }
-      if place {
-        view.place(
-          at: CGPoint(x: origin.x + x, y: origin.y + y), anchor: .topLeading,
-          proposal: ProposedViewSize(size))
-      }
-      x += size.width + 4
-      line = max(line, size.height)
-    }
-    return CGSize(width: width, height: y + line)
-  }
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    layout(subviews, width: proposal.width ?? 250, origin: .zero, place: false)
-  }
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    _ = layout(subviews, width: bounds.width, origin: bounds.origin, place: true)
-  }
-}
-
 struct RecipientField: View {
   @EnvironmentObject private var m: MailModel
+  @Environment(\.mailButtonSize) private var buttons
   let title: String
   @Binding var value: String
   let identifier: String
@@ -203,7 +168,7 @@ struct RecipientField: View {
   var body: some View {
     HStack(spacing: 6) {
       Text(title).font(.subheadline.bold()).frame(width: 44, alignment: .leading)
-      ChipLayout {
+      WrappingRow(trailingInputWidth: 120) {
         ForEach(chips.indices, id: \.self) { i in
           let entry = Self.parts(chips[i])
           HStack(spacing: 4) {
@@ -212,10 +177,11 @@ struct RecipientField: View {
               chips.remove(at: i)
               publish()
             } label: {
-              Image(systemName: "xmark").font(.caption2)
+              Image(systemName: "xmark").font(.system(size: buttons.text))
+                .frame(width: buttons.inline, height: buttons.inline)
             }
             .buttonStyle(MailButtonStyle()).accessibilityLabel(L("remove") + entry.address)
-          }.font(.caption).foregroundStyle(.tint).padding(.horizontal, 6).frame(height: 23)
+          }.font(.caption).foregroundStyle(.tint).padding(.leading, 6).frame(minHeight: 23)
             .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
             .help(entry.address)
         }
@@ -235,7 +201,7 @@ struct RecipientField: View {
               publish()
             })
         ).textFieldStyle(.plain).focused($focused)
-          .onSubmit { commit() }.frame(height: 23)
+          .onSubmit { commit() }.frame(height: max(23, buttons.inline))
           .accessibilityLabel(title).accessibilityIdentifier(identifier)
       }.padding(.horizontal, 7).padding(.vertical, 4).frame(minHeight: 33)
         .overlay(

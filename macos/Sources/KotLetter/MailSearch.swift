@@ -64,8 +64,8 @@ struct SearchScopeMenu: View {
             Text(title(m.searchScope)).fixedSize()
             Image(systemName: m.searchScope.symbol)
           }
-          Image(systemName: "chevron.down").font(.caption2.bold())
-        }.font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
+          Image(systemName: "chevron.down").font(.system(size: m.prefs.buttonSize.text - 2, weight: .bold))
+        }.mailActionLabel().fontWeight(.semibold).foregroundStyle(Color.accentColor)
       }
   }
 }

@@ -128,6 +128,7 @@ struct Workspace: View {
   @ViewState private var sidebarMenu: SidebarMenu?
   @ViewState private var labelEdit: LabelEdit?
   @ViewState private var draggingWidth: CGFloat?
+  private var buttons: MailButtonSize { m.prefs.buttonSize }
   private var sidebarWidth: CGFloat { min(420, max(180, draggingWidth ?? m.prefs.sidebarWidth ?? 246)) }
   @ViewState private var draggingListWidth: CGFloat?
   @FocusState private var searchFocus: Bool
@@ -149,17 +150,19 @@ struct Workspace: View {
             Button {
               m.search("")
             } label: {
-              Image(systemName: "xmark")
-            }
+              Image(systemName: "xmark").mailIcon()
+            }.accessibilityLabel(L("clearSearch"))
           } else {
-            Button("⌘ K") { searchFocus = true }.keyboardShortcut("k").font(.caption).padding(3)
+            Button { searchFocus = true } label: {
+              Text("⌘ K").padding(.horizontal, 3).mailActionLabel()
+            }.keyboardShortcut("k")
               .background(MailStyle.paper, in: RoundedRectangle(cornerRadius: 4))
           }
         }.buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted).padding(.horizontal, 12)
           .frame(
             maxWidth: 402
           )
-          .frame(height: 37).background(MailStyle.field, in: RoundedRectangle(cornerRadius: 9))
+          .frame(height: max(37, buttons.side + 4)).background(MailStyle.field, in: RoundedRectangle(cornerRadius: 9))
           .padding(.leading, 16)
         Spacer(minLength: 16)
         if case let .available(version) = m.releases.status {
@@ -175,13 +178,13 @@ struct Workspace: View {
             m.sheet = .settings
           }
         } label: {
-          Label(L("syncAllAccounts"), systemImage: "arrow.triangle.2.circlepath")
+          AdaptiveActionLabel(L("syncAllAccounts"), "arrow.triangle.2.circlepath")
         }.accessibilityIdentifier("sync").padding(.trailing, 24)
         Button {
           m.settingsTab = 0
           m.sheet = .settings
         } label: {
-          Label(L("settings"), systemImage: "gearshape")
+          AdaptiveActionLabel(L("settings"), "gearshape")
         }.accessibilityIdentifier("settings")
         Divider().frame(height: 22).padding(.horizontal, 15)
         if let profile = m.profile {
@@ -206,8 +209,8 @@ struct Workspace: View {
             HStack(spacing: 6) {
               Image(systemName: "square.and.pencil")
               Text(L("compose")).lineLimit(1).minimumScaleFactor(0.78)
-              Image(systemName: "chevron.down").font(.caption.bold())
-            }.font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 42).background(
+              Image(systemName: "chevron.down").font(.system(size: buttons.text - 2, weight: .bold))
+            }.font(.system(size: 14 + buttons.extra, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 42 + buttons.extra).background(
               Color.accentColor, in: RoundedRectangle(cornerRadius: 9))
           }.padding(
             .horizontal, 4
@@ -229,7 +232,7 @@ struct Workspace: View {
               m.rulesFolder = nil
               m.sheet = .rules
             } label: {
-              Label(L("mailRules"), systemImage: "line.3.horizontal.decrease.circle")
+              AdaptiveActionLabel(L("mailRules"), "line.3.horizontal.decrease.circle")
             }.buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted).padding(.leading, 7)
               .accessibilityIdentifier("open-rules")
               .disabled(
@@ -242,7 +245,7 @@ struct Workspace: View {
               next.theme = dark ? .light : .dark
               do { try m.save(next) } catch { m.alert = error.localizedDescription }
             } label: {
-              Image(systemName: dark ? "sun.max" : "moon").frame(width: 28, height: 28)
+              Image(systemName: dark ? "sun.max" : "moon").mailIcon()
             }.buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted)
               .help(title).accessibilityLabel(title).accessibilityIdentifier("sidebar-theme")
           }
@@ -300,7 +303,7 @@ struct Workspace: View {
             Button(L("addProfile")) {
               m.settingsTab = 1
               m.sheet = .settings
-            }.buttonStyle(.borderedProminent).modifier(HandCursor())
+            }.buttonStyle(MailControlButton(prominent: true))
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
@@ -404,6 +407,7 @@ struct Workspace: View {
         Text((m.alert ?? "") + L("closeEnter"))
       }
       .mailControls(accent: m.prefs.accent)
+      .environment(\.mailButtonSize, m.prefs.buttonSize)
       .onChange(of: m.prefs.theme, initial: true) {
         NSApp.appearance = NSAppearance(named: m.prefs.theme == .dark ? .darkAqua : .aqua)
       }
@@ -417,8 +421,10 @@ struct Workspace: View {
     let folded = collapsed.contains(p.id.uuidString)
     let unread = folded ? m.unreadCount(p.id) : 0
     let showingUnread = m.selected == p.id && m.unreadOnly
+    let stackControls = sidebarWidth < 122 + 2 * buttons.inline + (unread > 0 ? 52 : 0)
+    let header = stackControls ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 4))
     return VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 4) {
+      header {
         Button {
           chooseProfile(p)
         } label: {
@@ -455,27 +461,29 @@ struct Workspace: View {
             }
           ])
         }
-        if unread > 0 {
-          Button { m.chooseUnread(p) } label: {
-            Text(String(unread)).font(.system(size: 12, weight: .bold)).monospacedDigit()
-              .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 21)
-              .foregroundStyle(MailStyle.paper).background(Color.accentColor, in: Capsule())
-              .frame(minHeight: 28).contentShape(Rectangle())
-          }.buttonStyle(MailButtonStyle()).fixedSize()
-            .help(L("showUnreadMessagesFor", p.displayName))
-            .accessibilityLabel(L("unreadMessagesFor") + p.displayName)
-            .accessibilityValue(String(unread)).accessibilityAddTraits(showingUnread ? .isSelected : [])
-            .accessibilityIdentifier("profile-unread-" + p.id.uuidString)
+        HStack(spacing: 4) {
+          if unread > 0 {
+            Button { m.chooseUnread(p) } label: {
+              Text(String(unread)).font(.system(size: buttons.text, weight: .bold)).monospacedDigit()
+                .padding(.horizontal, 6).frame(minWidth: buttons.inline, minHeight: buttons.inline)
+                .foregroundStyle(MailStyle.paper).background(Color.accentColor, in: Capsule())
+                .frame(minHeight: max(28, buttons.side)).contentShape(Rectangle())
+            }.buttonStyle(MailButtonStyle()).fixedSize()
+              .help(L("showUnreadMessagesFor", p.displayName))
+              .accessibilityLabel(L("unreadMessagesFor") + p.displayName)
+              .accessibilityValue(String(unread)).accessibilityAddTraits(showingUnread ? .isSelected : [])
+              .accessibilityIdentifier("profile-unread-" + p.id.uuidString)
+          }
+          ProfileSyncAction(profile: p, hovered: hoveredProfile == p.id)
+          Button {
+            toggle(p.id.uuidString)
+          } label: {
+            Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: buttons.text - 1))
+              .frame(width: buttons.inline, height: max(24, buttons.inline)).contentShape(Rectangle())
+          }.buttonStyle(MailButtonStyle())
+            .accessibilityLabel(folded ? L("expandProfile") : L("collapseProfile"))
+            .accessibilityIdentifier("toggle-profile-" + p.id.uuidString)
         }
-        ProfileSyncAction(profile: p, hovered: hoveredProfile == p.id)
-        Button {
-          toggle(p.id.uuidString)
-        } label: {
-          Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption)
-            .frame(width: 18, height: 24).contentShape(Rectangle())
-        }.buttonStyle(MailButtonStyle())
-          .accessibilityLabel(folded ? L("expandProfile") : L("collapseProfile"))
-          .accessibilityIdentifier("toggle-profile-" + p.id.uuidString)
       }.padding(.horizontal, 4).padding(.vertical, 4)
         .background(showingUnread ? Color.accentColor.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
@@ -489,7 +497,7 @@ struct Workspace: View {
       PendingSentIndicator(profile: p)
       if !p.configured || p.syncPaused == true {
         Button(L("selectFolders")) { m.openFolderSettings(p) }
-          .buttonStyle(MailButtonStyle()).foregroundStyle(.tint)
+          .buttonStyle(MailButtonStyle(action: true)).foregroundStyle(.tint)
           .accessibilityIdentifier("setup-folders-" + p.id.uuidString)
           .disabled(m.busy.contains(p.id))
           .padding(.leading, 14).padding(.bottom, 5)
@@ -627,7 +635,7 @@ private struct DeferredMessage: View {
     HStack {
       if let failure {
         Text(failure).foregroundStyle(MailStyle.muted)
-        Button(L("redo")) { attempt += 1 }.buttonStyle(MailButtonStyle())
+        Button(L("redo")) { attempt += 1 }.buttonStyle(MailButtonStyle(action: true))
       } else {
         ProgressView().controlSize(.small)
         Text(L("loadingMessage")).foregroundStyle(MailStyle.muted)
@@ -683,7 +691,7 @@ private struct RelatedMessages: View {
         if history.failed {
           HStack {
             Text(L("couldNotLoadOtherMessages")).foregroundStyle(MailStyle.muted)
-            Button(L("redo")) { m.loadMoreRelated() }.buttonStyle(MailButtonStyle())
+            Button(L("redo")) { m.loadMoreRelated() }.buttonStyle(MailButtonStyle(action: true))
           }
         } else if history.loading {
           ProgressView().controlSize(.small).frame(maxWidth: .infinity)
@@ -703,6 +711,7 @@ private struct RelatedMessages: View {
 }
 
 struct Reader: View {
+  @Environment(\.mailButtonSize) private var buttons
   @EnvironmentObject var m: MailModel
   @StateObject private var preview = FilePreviewController()
   @ViewState private var quotes: [Int64: String] = [:]
@@ -718,22 +727,21 @@ struct Reader: View {
     let participants = self.participants
     GeometryReader { geometry in
       VStack(spacing: 0) {
-        HStack(spacing: 16) {
-          Spacer()
+        HStack(spacing: 8) {
+          Spacer(minLength: 0)
           if let item = current, let p = m.profile {
             ImportantButton(marked: item.Flagged == true) { m.setImportant(item, profile: p) }
             Button {
               m.flag(p, ids: [item.id], seen: !item.Seen)
             } label: {
-              Label(
-                item.Seen ? L("markAsUnread") : L("markAsReadLabel"),
-                systemImage: item.Seen ? "envelope" : "envelope.open")
+              AdaptiveActionLabel(item.Seen ? L("markAsUnread") : L("markAsReadLabel"),
+                                  item.Seen ? "envelope" : "envelope.open")
             }
             Button {
               m.moveSelection = MoveSelection(
                 profile: p, ids: [item.id], target: (item.LocalFolder ?? m.folder) == "Спам" ? "Входящие" : "Спам")
             } label: {
-              Image(systemName: "exclamationmark.octagon")
+              Image(systemName: "exclamationmark.octagon").mailIcon()
             }.help((item.LocalFolder ?? m.folder) == "Спам" ? L("notSpam") : L("markAsSpam"))
           }
           Button {
@@ -741,8 +749,8 @@ struct Reader: View {
             m.thread = []
             m.composing = false
           } label: {
-            Image(systemName: "xmark")
-          }.help(L("closeMessage")).accessibilityIdentifier("close-reader")
+            Image(systemName: "xmark").mailIcon()
+          }.help(L("closeMessage")).accessibilityLabel(L("closeMessage")).accessibilityIdentifier("close-reader")
         }.buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted).padding(.horizontal, 22)
           .frame(
             height: 54)
@@ -820,7 +828,7 @@ struct Reader: View {
                           Date(timeIntervalSince1970: Double(msg.Date)).mailDate(
                             date: .abbreviated, time: .shortened)
                         ).font(.caption).foregroundStyle(MailStyle.muted)
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: buttons.text - 1))
                       }.padding(9).frame(minHeight: 50).contentShape(Rectangle())
                     }.buttonStyle(MailButtonStyle())
                       .accessibilityIdentifier("card-" + String(msg.id))
@@ -876,7 +884,7 @@ struct Reader: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(msg.Address, forType: .string)
           } label: {
-            Label(msg.Address, systemImage: "doc.on.doc").lineLimit(1)
+            Label(msg.Address, systemImage: "doc.on.doc").lineLimit(1).mailActionLabel()
           }.buttonStyle(MailButtonStyle())
           Text(L("toLabel") + msg.To).foregroundStyle(MailStyle.muted).textSelection(.enabled)
         }.font(.caption)
@@ -900,15 +908,15 @@ struct Reader: View {
               Button {
                 show(file)
               } label: {
-                Label(file.Name, systemImage: "doc").lineLimit(1)
+                Label(file.Name, systemImage: "doc").lineLimit(1).mailActionLabel()
               }.accessibilityIdentifier("attachment-\(msg.id)-\(i)")
               Spacer()
-              Button { show(file) } label: { Image(systemName: "eye") }
+              Button { show(file) } label: { Image(systemName: "eye").mailIcon() }
                 .help(L("previewAttachment")).accessibilityLabel(L("previewPrefix") + file.Name)
               Button {
                 export(file)
               } label: {
-                Image(systemName: "arrow.down.to.line")
+                Image(systemName: "arrow.down.to.line").mailIcon()
               }.help(L("saveAttachment"))
             }.padding(9).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(MailStyle.line))
           }.buttonStyle(MailButtonStyle())
@@ -923,44 +931,43 @@ struct Reader: View {
         if m.composing && m.draftKey == String(msg.id) {
           ComposePanel(session: m.composer).id(m.draftKey)
         } else {
-          HStack {
+          WrappingRow(minHeight: buttons.side) {
             Button {
               m.compose(msg)
             } label: {
-              Label(L("replyLabel"), systemImage: "arrowshape.turn.up.left")
+              AdaptiveActionLabel(L("replyLabel"), "arrowshape.turn.up.left")
             }.accessibilityIdentifier("reply-" + String(msg.id))
             Button {
               m.forward(p, ids: [msg.id], source: msg.id)
             } label: {
-              Label(L("forwardLabel"), systemImage: "arrowshape.turn.up.right")
+              AdaptiveActionLabel(L("forwardLabel"), "arrowshape.turn.up.right")
             }.accessibilityIdentifier("forward-" + String(msg.id))
             Button {
               m.compose(msg, quote: quotes[msg.id] ?? "")
             } label: {
-              Image(systemName: "text.quote")
+              Image(systemName: "text.quote").mailIcon()
             }
             .disabled(quotes[msg.id]?.isEmpty != false).help(L("replyWithQuote"))
-            Spacer()
             Button {
               editingTags = msg
             } label: {
-              Image(systemName: "tag")
-            }.help(L("messageLabels"))
-          }
+              Image(systemName: "tag").mailIcon()
+            }.help(L("messageLabels")).accessibilityLabel(L("messageLabels"))
+          }.buttonStyle(MailButtonStyle())
         }
       }.padding(12)
     }
   }
 
   private func tagButton(_ name: String, _ msg: Letter) -> some View {
-    Button { editingTags = msg } label: { MailTag(name: name) }
+    Button { editingTags = msg } label: { MailTag(name: name, interactive: true).mailActionLabel() }
       .buttonStyle(.plain).modifier(HandCursor()).help(L("messageLabels"))
   }
   func show(_ file: Attachment) {
     guard let p = m.profile else { return }
     let source = m.paths.attachments.appendingPathComponent(p.id.uuidString).appendingPathComponent(
       file.Key)
-    preview.show(FilePreview(source: source, name: file.Name, received: true, paths: m.paths, media: file.Media), accent: m.prefs.accent)
+    preview.show(FilePreview(source: source, name: file.Name, received: true, paths: m.paths, media: file.Media), model: m)
   }
   func export(_ f: Attachment) {
     guard let p = m.profile else { return }
@@ -978,6 +985,7 @@ struct Reader: View {
 }
 
 private struct ProfileSyncAction: View {
+  @Environment(\.mailButtonSize) private var buttons
   @EnvironmentObject var m: MailModel
   let profile: Profile
   let hovered: Bool
@@ -997,7 +1005,7 @@ private struct ProfileSyncAction: View {
         else { m.sync(profile) }
       } label: {
         Image(systemName: paused ? "play.circle" : running ? "stop.circle" : "arrow.clockwise.circle")
-          .frame(width: 20, height: 20).opacity(visible ? 1 : 0)
+          .font(.system(size: buttons.icon)).frame(width: buttons.inline, height: buttons.inline).opacity(visible ? 1 : 0)
       }
       .buttonStyle(MailButtonStyle())
       .help(hovered ? title + (paused ? "" : "\n" + delivery) + (m.statuses[id].map { "\n" + $0 } ?? "") : title)

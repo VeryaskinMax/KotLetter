@@ -79,6 +79,7 @@
 "chooseLabel" = "Выбрать";
 "chooseLocalFolder" = "Выбрать локальную папку";
 "chooseSender" = "Выбрать отправителя";
+"clearSearch" = "Очистить поиск";
 "clearSelection" = "Снять выделение";
 "close" = "Закрыть";
 "closeEnter" = "\n\nЗакрыть — Enter";
@@ -250,6 +251,10 @@
 "folderActions" = "Действия с папкой";
 "folderName" = "Название папки";
 "foldersToSync" = "Папки для синхронизации";
+"buttonSize" = "Размер кнопок";
+"buttonSize.compact" = "Компактный";
+"buttonSize.regular" = "Обычный";
+"buttonSize.large" = "Крупный";
 "fontSize" = "Размер шрифта";
 "fontSizeInPixels" = "Размер шрифта в пикселях";
 "forExampleReview" = "Например, На проверку";

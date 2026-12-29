@@ -65,7 +65,7 @@ struct SettingsPanel: View {
         Button {
           if editing != nil { editing = nil } else { m.sheet = nil }
         } label: {
-          Image(systemName: "xmark")
+          Image(systemName: "xmark").mailIcon()
         }.buttonStyle(MailButtonStyle()).accessibilityLabel(L("closeSettings")).keyboardShortcut(
           .cancelAction
         ).accessibilityIdentifier(
@@ -77,7 +77,7 @@ struct SettingsPanel: View {
           Button {
             m.settingsTab = i
           } label: {
-            Text(tabs[i]).font(.system(size: 13, weight: .semibold))
+            Text(tabs[i]).font(.system(size: 13 + m.prefs.buttonSize.extra / 2, weight: .semibold))
               .padding(.vertical, 10)
               .foregroundStyle(m.settingsTab == i ? Color.accentColor : MailStyle.muted)
               .overlay(alignment: .bottom) {
@@ -168,17 +168,17 @@ struct SettingsPanel: View {
                 Button {
                   edit(p, check: false)
                 } label: {
-                  Image(systemName: "pencil").padding(5)
+                  Image(systemName: "pencil").mailIcon()
                 }
                 .help(L("editProfile")).accessibilityLabel(L("editProfile"))
                 Button {
                   deleting = p
                 } label: {
-                  Image(systemName: "trash").foregroundStyle(.red).padding(5)
+                  Image(systemName: "trash").foregroundStyle(.red).mailIcon()
                 }
                 .help(L("deleteProfile")).accessibilityLabel(L("deleteProfile"))
                 .disabled(activity != nil)
-              }.buttonStyle(MailButtonStyle()).padding(10)
+              }.buttonStyle(MailButtonStyle(action: true)).padding(10)
                 .overlay(
                   RoundedRectangle(cornerRadius: 8).strokeBorder(MailStyle.line).allowsHitTesting(
                     false)
@@ -188,7 +188,7 @@ struct SettingsPanel: View {
         }
         HStack {
           Spacer()
-          Button(L("done")) { m.sheet = nil }.buttonStyle(.borderedProminent).modifier(HandCursor())
+          Button(L("done")) { m.sheet = nil }.buttonStyle(MailControlButton(prominent: true))
             .dialogKey()
         }
         if !issue.isEmpty { Text(issue).foregroundStyle(.red) }
@@ -264,7 +264,7 @@ private struct RecoveredRemovalRow: View {
             Text(L("confirmRecoveredRemoval", job.id.uuidString))
           }
         }
-    }.buttonStyle(MailButtonStyle()).padding(8)
+    }.buttonStyle(MailButtonStyle(action: true)).padding(8)
   }
 }
 
@@ -292,7 +292,7 @@ private struct RetainedProfileRow: View {
             catch { issue = error.localizedDescription }
           }
         } message: { Text(L("confirmRetainedRemoval", ref.id.uuidString)) }
-    }.buttonStyle(MailButtonStyle()).padding(8)
+    }.buttonStyle(MailButtonStyle(action: true)).padding(8)
   }
 }
 
@@ -316,6 +316,7 @@ struct GeneralPanel: View {
   }
   @ViewState private var language = AppLanguage.current
   @ViewState var accent = "Синий"
+  @ViewState private var buttonSize = MailButtonSize.regular
   @ViewState var side = 13.0
   @ViewState var list = 13.0
   @ViewState var message = 14.0
@@ -327,7 +328,7 @@ struct GeneralPanel: View {
       || period(trashDays) != (p.cleanup?.trashDays ?? 0) || period(spamDays) != (p.cleanup?.spamDays ?? 0)
       || batchSize != p.relatedSize || accent != p.accent || side != p.sidebar
       || list != p.list || message != p.message || automaticUpdates != m.releases.automatic
-      || language != AppLanguage.current
+      || language != AppLanguage.current || buttonSize != p.buttonSize
   }
   #endif
   var body: some View {
@@ -374,6 +375,20 @@ struct GeneralPanel: View {
               Text(L("releaseCheckFailed")).foregroundStyle(.red)
             }
           }
+          HStack(spacing: 16) {
+            Text(L("buttonSize")).font(.headline)
+            ChoiceMenu(title: L("buttonSize"), choices: MailButtonSize.allCases.map(\.rawValue),
+                       selected: buttonSize.rawValue, label: { MailButtonSize(rawValue: $0)?.title ?? $0 },
+                       symbol: { _ in "rectangle.and.hand.point.up.left" }, width: 190, identifier: "button-size",
+                       choose: { if let size = MailButtonSize(rawValue: $0) { buttonSize = size } }) {
+              ChoiceCaption(text: buttonSize.title).frame(width: 136)
+            }
+            HStack(spacing: 4) {
+              Image(systemName: "flag").mailIcon()
+              Label(L("read"), systemImage: "envelope.open").mailActionLabel().fixedSize()
+            }.environment(\.mailButtonSize, buttonSize)
+              .foregroundStyle(MailStyle.muted).accessibilityHidden(true)
+          }.frame(maxWidth: .infinity, minHeight: MailButtonSize.large.side, alignment: .leading)
           Text(L("accentColor")).font(.headline)
           HStack {
             ForEach(["Синий", "Оранжевый", "Зелёный"], id: \.self) { name in
@@ -384,7 +399,7 @@ struct GeneralPanel: View {
                   Circle().fill(MailStyle.accent(name)).frame(width: 12, height: 12)
                   Text(name == "Синий" ? L("accent.blue") : name == "Зелёный" ? L("accent.green") : L("accent.orange"))
                 }
-                .padding(8).background(
+                .font(.system(size: m.prefs.buttonSize.text)).padding(8).background(
                   accent == name ? MailStyle.accent(name).opacity(0.10) : MailStyle.paper,
                   in: RoundedRectangle(cornerRadius: 7)
                 )
@@ -487,6 +502,7 @@ struct GeneralPanel: View {
             policy.spamDays = spam
             prefs.cleanup = trash == 0 && spam == 0 ? nil : policy
             prefs.accent = accent
+            prefs.buttonSize = buttonSize
             prefs.sidebar = side
             prefs.list = list
             prefs.message = message
@@ -499,8 +515,8 @@ struct GeneralPanel: View {
             else if relatedSizeChanged { m.reloadRelated() }
             issue = L("settingsSaved")
           } catch { issue = error.localizedDescription }
-        }.buttonStyle(.borderedProminent).disabled(batchSize == nil || period(trashDays) == nil || period(spamDays) == nil)
-          .modifier(HandCursor()).accessibilityIdentifier("save-general").dialogKey()
+        }.buttonStyle(MailControlButton(prominent: true)).disabled(batchSize == nil || period(trashDays) == nil || period(spamDays) == nil)
+          .accessibilityIdentifier("save-general").dialogKey()
       }
     }.onAppear {
       let p = m.prefs
@@ -512,6 +528,7 @@ struct GeneralPanel: View {
       trashDays = String(p.cleanup?.trashDays ?? 0)
       spamDays = String(p.cleanup?.spamDays ?? 0)
       accent = p.accent
+      buttonSize = p.buttonSize
       side = p.sidebar
       list = p.list
       message = p.message
@@ -688,7 +705,7 @@ struct ProfileEditor: View {
             }
             if !isNew {
               Button(L("refreshFromServer")) { Task { await loadFolderList(refresh: true) } }
-                .buttonStyle(MailButtonStyle()).disabled(loadingFolders || busy)
+                .buttonStyle(MailButtonStyle(action: true)).disabled(loadingFolders || busy)
             }
           }.id("mapping-top")
         }
@@ -739,7 +756,7 @@ struct ProfileEditor: View {
                   if showPassword { TextField(L("appPassword"), text: password) }
                   else { SecureField(L("appPassword"), text: password) }
                 }.accessibilityIdentifier("profile-app-password")
-                Button { showPassword.toggle() } label: { Image(systemName: showPassword ? "eye.slash" : "eye") }
+                Button { showPassword.toggle() } label: { Image(systemName: showPassword ? "eye.slash" : "eye").mailIcon() }
                   .buttonStyle(MailButtonStyle()).accessibilityLabel(showPassword ? L("hidePassword") : L("showPassword"))
               }
             }
@@ -844,7 +861,7 @@ struct ProfileEditor: View {
             .accessibilityIdentifier("profile-check")
             .dialogKey(showsSave || editingSignature ? nil : .confirm)
         }
-      }.buttonStyle(MailButtonStyle()).padding(10)
+      }.buttonStyle(MailButtonStyle(action: true)).padding(10)
     }.disabled(checking || connecting || saving).interactiveDismissDisabled(saving)
       .onChange(of: credentials) { invalidate() }
       .onChange(of: profile.imap) { invalidate() }
@@ -1024,8 +1041,8 @@ struct ServerFields: View {
           Button {
             visible.toggle()
           } label: {
-            Image(systemName: visible ? "eye.slash" : "eye")
-          }.accessibilityLabel(visible ? L("hidePassword") : L("showPassword"))
+            Image(systemName: visible ? "eye.slash" : "eye").mailIcon()
+          }.buttonStyle(MailButtonStyle()).accessibilityLabel(visible ? L("hidePassword") : L("showPassword"))
         }
       }.padding(6)
     }

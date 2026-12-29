@@ -53,7 +53,7 @@ extension MailModel {
 
   @ViewBuilder private func label(_ title: String) -> some View {
     if compact {
-      Label(version.name, systemImage: "arrow.down.circle.fill")
+      AdaptiveActionLabel(version.name, "arrow.down.circle.fill")
         .help(title).accessibilityLabel(title)
     } else {
       Text(title)

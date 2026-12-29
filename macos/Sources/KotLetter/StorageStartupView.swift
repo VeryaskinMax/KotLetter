@@ -50,10 +50,12 @@ struct StorageStartupView: View {
                 Text(L("thisWillRestoreYourProfilesRules"))
               }
           }
-          Button(L("redo")) { Task { await model.start() } }.buttonStyle(.borderedProminent)
+          Button(L("redo")) { Task { await model.start() } }.buttonStyle(MailControlButton(prominent: true))
             .dialogKey()
         }
       }.frame(maxWidth: 560).padding()
+        .mailControls(accent: model.prefs.accent)
+        .environment(\.mailButtonSize, model.prefs.buttonSize)
     } else {
       ProgressView(L("checkingMailStorage"))
     }

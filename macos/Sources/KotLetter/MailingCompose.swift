@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MailingFields: View {
+  @Environment(\.mailButtonSize) private var buttons
   @Binding var draft: Draft
   let audience: MailingList
   let open: () -> Void
@@ -34,8 +35,8 @@ struct MailingFields: View {
             Text(L("addAddresses")).foregroundStyle(MailStyle.muted)
           }
           Spacer(minLength: 0)
-          Label(L("list"), systemImage: "list.bullet").font(.subheadline.bold()).fixedSize()
-        }.foregroundStyle(.tint).padding(.horizontal, 7).frame(height: 35)
+          Label(L("list"), systemImage: "list.bullet").font(.system(size: buttons.text, weight: .bold)).fixedSize()
+        }.foregroundStyle(.tint).padding(.horizontal, 7).frame(minHeight: 35 + buttons.extra)
           .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(MailStyle.line))
       }.buttonStyle(MailButtonStyle()).accessibilityIdentifier("mailing-list")
     }
@@ -65,6 +66,7 @@ struct MailingFields: View {
 
 struct MailingAddressPanel: View {
   @EnvironmentObject var m: MailModel
+  @Environment(\.mailButtonSize) private var buttons
   @Environment(\.dismiss) private var dismiss
   @ViewState private var raw: String
   @ViewState private var checked = ""
@@ -87,7 +89,7 @@ struct MailingAddressPanel: View {
         Text(L("mailingRecipients")).font(.title2.bold())
         Spacer()
         Button(action: importList) {
-          Label(L("importFromFile"), systemImage: "square.and.arrow.down")
+          Label(L("importFromFile"), systemImage: "square.and.arrow.down").mailActionLabel()
         }.buttonStyle(MailButtonStyle()).foregroundStyle(.tint).disabled(importing)
       }
       Text(
@@ -125,13 +127,14 @@ struct MailingAddressPanel: View {
                 entries.remove(at: error.id)
                 raw = entries.joined(separator: "\n")
               } label: {
-                Image(systemName: "xmark").padding(5)
+                Image(systemName: "xmark").mailIcon()
               }
-              .buttonStyle(MailButtonStyle()).help(L("removeFromList")).disabled(checking || importing)
-            }.foregroundStyle(error.duplicate ? Color.orange : Color.red).frame(height: 34)
+              .buttonStyle(MailButtonStyle()).help(L("removeFromList")).accessibilityLabel(L("removeFromList"))
+              .disabled(checking || importing)
+            }.foregroundStyle(error.duplicate ? Color.orange : Color.red).frame(height: 34 + buttons.extra)
           }
         }
-      }.frame(height: 70)
+      }.frame(height: 70 + 2 * buttons.extra)
       Divider()
       HStack {
         DialogButton(L("cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -226,13 +229,13 @@ struct MailingReviewPanel: View {
         Button {
           position -= 1
         } label: {
-          Image(systemName: "chevron.left").padding(6)
+          Image(systemName: "chevron.left").mailIcon()
         }
         .disabled(position == 0).accessibilityLabel(L("previousMessage"))
         Button {
           position += 1
         } label: {
-          Image(systemName: "chevron.right").padding(6)
+          Image(systemName: "chevron.right").mailIcon()
         }
         .disabled(position + 1 == data.people.count).accessibilityLabel(L("nextMessage"))
       }.buttonStyle(MailButtonStyle()).padding(16)

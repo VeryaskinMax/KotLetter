@@ -5,9 +5,11 @@ struct MailList: View {
   @EnvironmentObject var m: MailModel
   @Environment(\.colorScheme) private var scheme
   @Environment(\.locale) private var locale
+  @Environment(\.mailButtonSize) private var buttons
   let profile: Profile
   let layout: MailListLayout
   private var compact: Bool { layout != .columns }
+  private var narrow: Bool { layout == .narrow }
   @ViewState private var expanded: [Int64: [Letter]] = [:]
   @ViewState private var loadingThreads: [Int64: UUID] = [:]
   @ViewState private var anchor: Int64?
@@ -20,16 +22,14 @@ struct MailList: View {
   }
   @ViewState private var removing: DraftRemoval?
   private var listedTotal: Int { m.total + m.drafts.count }
-  private var inset: CGFloat { compact ? 14 : 32 }
+  private var inset: CGFloat { narrow ? 6 : compact ? 14 : 32 }
   private enum Columns {
-    static let checkbox: CGFloat = 20
     static let avatar: CGFloat = 33
-    static let unread: CGFloat = 22
     static let gap: CGFloat = 10
     static let sender: CGFloat = 195
-    static let action: CGFloat = 20
   }
-  private var rowGap: CGFloat { compact ? 8 : 13 }
+  private var unreadWidth: CGFloat { buttons.inline + 2 }
+  private var rowGap: CGFloat { narrow ? 4 : compact ? 8 : 13 }
   @ViewState private var scrollbarWidth: CGFloat = 0
   private var pages: Int { max(1, (listedTotal + m.prefs.size - 1) / m.prefs.size) }
 
@@ -70,13 +70,13 @@ struct MailList: View {
         Divider()
       }
       if !m.listLoading && m.pageStatus.isEmpty && !m.searchesProfile && m.folder != "Черновики" && !rows.isEmpty {
-        MailRowsTable(rows: rows, expanded: expanded, appearance: .init(layout: layout, listFont: m.prefs.list,
+        MailRowsTable(rows: rows, expanded: expanded, appearance: .init(layout: layout, listFont: m.prefs.list, buttons: buttons,
             grouped: m.groupList, accent: m.prefs.accent, scheme: scheme, folder: m.folder, tag: m.tag),
             opened: m.opened, checked: m.checked, target: m.scrollTarget, extend: m.extendList,
             scrollbarChanged: { scrollbarWidth = $0 }, visibleStart: m.visibleStart) { row, startsDay, child in
           displayEntry(row, startsDay: startsDay, child: child)
             .foregroundStyle(MailStyle.ink).environmentObject(m).mailControls(accent: m.prefs.accent)
-            .environment(\.colorScheme, scheme).environment(\.locale, locale)
+            .environment(\.mailButtonSize, buttons).environment(\.colorScheme, scheme).environment(\.locale, locale)
         }.id(m.listRevision).frame(maxHeight: .infinity)
       } else {
       ScrollViewReader { proxy in
@@ -142,7 +142,8 @@ struct MailList: View {
       }.frame(maxHeight: .infinity)
       }
       Divider()
-      HStack(spacing: 10) {
+      let footer = narrow ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 10))
+      footer {
         let offset = (m.page - 1) * m.prefs.size
         let displayed = m.searchesProfile ? m.searchHits.count : rows.count + m.draftPage.count
         if displayed == 0 && listedTotal > 0 {
@@ -152,17 +153,19 @@ struct MailList: View {
             .help(m.searchesProfile ? L("mailSearchResults") : L("resultsForTheCurrentFolderAnd") + profile.displayName)
         }
         if m.extending { ProgressView().controlSize(.small).accessibilityLabel(L("loadingMoreMessages")) }
-        Spacer()
+        if !narrow { Spacer() }
         if m.lastPage >= pages && m.remaining > 0 && !m.busy.contains(profile.id) && profile.syncPaused != true {
-          Button(L("loadMore")) { m.loadMore(profile) }.buttonStyle(MailButtonStyle())
+          Button(L("loadMore")) { m.loadMore(profile) }.buttonStyle(MailButtonStyle(action: true))
         }
-        action(L("previousPage"), "chevron.left", iconOnly: true) { changePage(-1) }.disabled(
-          m.lastPage <= 1)
-        Text("\(min(m.lastPage, pages)) / \(pages)").fontWeight(.semibold)
-        action(L("nextPage"), "chevron.right", iconOnly: true) { changePage(1) }.disabled(
-          m.lastPage >= pages || m.listLoading)
-      }.font(.system(size: 12)).foregroundStyle(MailStyle.muted).padding(.horizontal, inset).frame(
-        height: 54)
+        HStack(spacing: 6) {
+          action(L("previousPage"), "chevron.left", iconOnly: true) { changePage(-1) }.disabled(
+            m.lastPage <= 1)
+          Text("\(min(m.lastPage, pages)) / \(pages)").fontWeight(.semibold)
+          action(L("nextPage"), "chevron.right", iconOnly: true) { changePage(1) }.disabled(
+            m.lastPage >= pages || m.listLoading)
+        }.fixedSize()
+      }.font(.system(size: 12)).foregroundStyle(MailStyle.muted).padding(.horizontal, inset)
+        .frame(minHeight: 54).fixedSize(horizontal: false, vertical: true)
     }.background(MailStyle.paper)
       .onChange(of: m.listRevision) { expanded.removeAll(); loadingThreads.removeAll() }
       .onChange(of: m.rows) { old, new in
@@ -204,13 +207,14 @@ struct MailList: View {
   }
 
   private var selectionBar: some View {
-    HStack(spacing: 0) {
-      let pageIDs = m.pageIDs
-      let pageDrafts = Set(m.draftPage.map(\.id))
-      let allSelected = (!pageIDs.isEmpty || !pageDrafts.isEmpty)
-        && pageIDs.isSubset(of: m.checked) && pageDrafts.isSubset(of: m.checkedDrafts)
-      let someSelected = !pageIDs.isDisjoint(with: m.checked) || !pageDrafts.isDisjoint(with: m.checkedDrafts)
-      let selecting = !m.checked.isEmpty || !m.checkedDrafts.isEmpty
+    let pageIDs = m.pageIDs
+    let pageDrafts = Set(m.draftPage.map(\.id))
+    let allSelected = (!pageIDs.isEmpty || !pageDrafts.isEmpty)
+      && pageIDs.isSubset(of: m.checked) && pageDrafts.isSubset(of: m.checkedDrafts)
+    let someSelected = !pageIDs.isDisjoint(with: m.checked) || !pageDrafts.isDisjoint(with: m.checkedDrafts)
+    let selecting = !m.checked.isEmpty || !m.checkedDrafts.isEmpty
+    let bar = selecting && compact ? AnyLayout(WrappingRow(minHeight: buttons.side)) : AnyLayout(HStackLayout(spacing: selecting ? 8 : 0))
+    return bar {
       HStack(spacing: 0) {
         selectionBox(allSelected, partial: someSelected, L("selectMessagesOnThisPage")) {
           if allSelected {
@@ -225,27 +229,27 @@ struct MailList: View {
         FolderSelectionMenu(profile: profile)
           .id(FolderSelectionScope(profile: profile.id, folder: m.folder, tag: m.tag,
                                    query: m.query, scope: m.searchScope, important: m.importantOnly, unread: m.unreadOnly))
-      }.frame(width: selecting || compact ? 44 : Columns.checkbox + rowGap + Columns.avatar + Columns.unread,
+      }.frame(minHeight: buttons.side).frame(width: selecting || compact ? nil : buttons.inline + rowGap + Columns.avatar + unreadWidth,
               alignment: .leading)
       if !selecting {
         if !compact {
           Text(m.inDrafts ? L("recipient") : L("sender")).frame(width: Columns.sender, alignment: .leading)
           Text(L("subject")).padding(.leading, Columns.gap)
           Spacer()
-          Text(m.unreadOnly || m.searchesProfile ? L("timeAndFolder") : L("time")).padding(.trailing, 2 * (rowGap + Columns.action) + scrollbarWidth)
+          Text(m.unreadOnly || m.searchesProfile ? L("timeAndFolder") : L("time")).padding(.trailing, 2 * (rowGap + buttons.inline) + scrollbarWidth)
         }
       } else {
-        HStack(spacing: compact ? 5 : 12) {
+        Group {
           if m.inDrafts || !m.checkedDrafts.isEmpty {
             let count = m.checked.count + m.checkedDrafts.count
-            Text(L("selected", count)).fixedSize()
+            Text(L("selected", count)).font(.system(size: buttons.text, weight: .semibold)).fixedSize().frame(minHeight: buttons.side)
             action(L("deleteDrafts"), "trash", iconOnly: compact, destructive: true) {
               let detail = L("draftsSelectedLocalCopiesAndTheir", count)
               removing = DraftRemoval(local: m.checkedDrafts, remote: m.checked, description: detail)
             }
             action(L("clearSelection"), "xmark", iconOnly: true) { m.checked = []; m.checkedDrafts = [] }
           } else {
-            Text(L("selected", m.checked.count)).fixedSize()
+            Text(L("selected", m.checked.count)).font(.system(size: buttons.text, weight: .semibold)).fixedSize().frame(minHeight: buttons.side)
             action(L("read"), "envelope.open", iconOnly: compact) {
               m.flag(profile, ids: Array(m.checked))
             }
@@ -259,7 +263,10 @@ struct MailList: View {
                        label: { $0 == "Корзина" ? L("moveToTrashLabel") : profile.displayFolder($0) },
                        symbol: MailStyle.folderIcon, separateLast: destinations.last == "Корзина",
                        destructive: { $0 == "Корзина" }, choose: move) {
-              HStack(spacing: 3) { Image(systemName: "folder"); Image(systemName: "chevron.down").font(.caption2) }
+              HStack(spacing: 3) {
+                Image(systemName: "folder").font(.system(size: buttons.icon))
+                Image(systemName: "chevron.down").font(.system(size: buttons.text - 2))
+              }.mailActionLabel()
             }.fixedSize()
             action(L("forwardLabel"), "arrowshape.turn.up.right", iconOnly: true) {
               m.forward(profile, ids: Array(m.checked))
@@ -280,8 +287,9 @@ struct MailList: View {
         }
       }
     }.font(.system(size: 11, weight: .semibold)).foregroundStyle(MailStyle.muted)
-      .padding(.horizontal, inset).frame(maxWidth: .infinity, alignment: .leading).frame(
-        height: 40)
+      .padding(.horizontal, inset).padding(.vertical, 5)
+      .frame(maxWidth: .infinity, minHeight: max(40, buttons.side + 10), alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var emptyTitle: String {
@@ -291,8 +299,9 @@ struct MailList: View {
   }
   private var folderHeader: some View {
     GeometryReader { area in
-      let iconsOnly = area.size.width < 570
-      HStack(spacing: iconsOnly ? 6 : 10) {
+      let iconsOnly = area.size.width < 570 + 32 * buttons.extra
+      let header = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+      header {
         VStack(alignment: .leading, spacing: 4) {
           Text(m.searchesProfile ? L("mailSearchResults") : (m.unreadOnly ? L("unreadLabel") : (m.tag.isEmpty ? profile.displayFolder(m.folder) : m.tag)))
             .font(.system(size: 23, weight: .bold)).lineLimit(1)
@@ -305,40 +314,42 @@ struct MailList: View {
             }
           }.font(.system(size: 11, weight: .medium)).foregroundStyle(MailStyle.muted)
         }
-        Spacer(minLength: 2)
-        if !m.searchesProfile && !m.unreadOnly && !m.inDrafts {
-          filterButton(L("conversations"), "bubble.left.and.bubble.right", active: m.prefs.grouped,
-                       iconsOnly: iconsOnly, id: "group-threads", run: toggleThreads)
-        }
-        filterButton(L("flaggedOnly"), "flag", active: m.importantOnly,
-                     iconsOnly: iconsOnly, id: "important-only") {
-          m.importantOnly.toggle()
-          anchor = nil
-          m.resetList()
-        }
-        if !m.searchesProfile && m.tag.isEmpty && m.folder == "Корзина" {
-          if m.purging.contains(profile.id) {
-            ProgressView().controlSize(.small).accessibilityLabel(L("deletingTrash"))
-              .help(L("deletingTrashPending"))
-          } else {
-            action(L("emptyTrash"), "trash", iconOnly: true, destructive: true) { m.confirmPurge(profile) }
+        if !narrow { Spacer(minLength: 2) }
+        HStack(spacing: iconsOnly ? 6 : 10) {
+          if !m.searchesProfile && !m.unreadOnly && !m.inDrafts {
+            filterButton(L("conversations"), "bubble.left.and.bubble.right", active: m.prefs.grouped,
+                         iconsOnly: iconsOnly, id: "group-threads", run: toggleThreads)
+          }
+          filterButton(L("flaggedOnly"), "flag", active: m.importantOnly,
+                       iconsOnly: iconsOnly, id: "important-only") {
+            m.importantOnly.toggle()
+            anchor = nil
+            m.resetList()
+          }
+          if !m.searchesProfile && m.tag.isEmpty && m.folder == "Корзина" {
+            if m.purging.contains(profile.id) {
+              ProgressView().controlSize(.small).accessibilityLabel(L("deletingTrash"))
+                .help(L("deletingTrashPending"))
+            } else {
+              action(L("emptyTrash"), "trash", iconOnly: true, destructive: true) { m.confirmPurge(profile) }
+            }
+          }
+          if !m.searchesProfile && !m.unreadOnly && m.tag.isEmpty && !systemFolders.dropFirst().contains(m.folder) {
+            action(L("markAllAsRead"), "envelope.open", iconOnly: true) { m.readFolder = m.folder }
           }
         }
-        if !m.searchesProfile && !m.unreadOnly && m.tag.isEmpty && !systemFolders.dropFirst().contains(m.folder) {
-          action(L("markAllAsRead"), "envelope.open", iconOnly: true) { m.readFolder = m.folder }
-        }
-      }.padding(.horizontal, inset).frame(width: area.size.width, height: area.size.height)
-    }.frame(height: 75)
+      }.padding(.horizontal, inset).frame(width: area.size.width, height: area.size.height, alignment: .leading)
+    }.frame(height: narrow ? 104 : 75)
   }
 
   private func filterButton(_ title: String, _ symbol: String, active: Bool, iconsOnly: Bool,
                             id: String, run: @escaping () -> Void) -> some View {
     Button(action: run) {
       HStack(spacing: 5) {
-        Image(systemName: symbol)
+        Image(systemName: symbol).font(.system(size: buttons.icon))
         if !iconsOnly { Text(title) }
-      }.font(.system(size: 12, weight: .semibold)).fixedSize()
-        .padding(.horizontal, 8).frame(height: 28)
+      }.font(.system(size: buttons.text, weight: .semibold)).fixedSize()
+        .padding(.horizontal, iconsOnly ? 4 : 8).frame(minWidth: buttons.side, minHeight: max(28, buttons.side))
         .foregroundStyle(active ? Color.accentColor : MailStyle.muted)
         .background(active ? Color.accentColor.opacity(0.12) : MailStyle.field, in: RoundedRectangle(cornerRadius: 7))
     }.buttonStyle(MailButtonStyle()).help(title).accessibilityLabel(title)
@@ -408,7 +419,7 @@ struct MailList: View {
               .font(.system(size: 15, weight: .medium)).foregroundStyle(entry.cloud ? Color.accentColor : MailStyle.muted)
               .frame(width: Columns.avatar, height: Columns.avatar)
               .background(MailStyle.field, in: Circle()).help(source)
-              .frame(width: compact ? Columns.avatar : Columns.avatar + Columns.unread, alignment: .leading)
+              .frame(width: compact ? Columns.avatar : Columns.avatar + unreadWidth, alignment: .leading)
             if !compact {
               Text(verbatim: entry.recipient).fontWeight(.semibold).lineLimit(1)
                 .frame(width: Columns.sender, alignment: .leading).help(entry.recipient)
@@ -434,10 +445,10 @@ struct MailList: View {
           removing = DraftRemoval(local: remote.isEmpty ? [entry.id] : [], remote: remote,
                                   description: "\(entry.subject)\n\(warning)")
         } label: {
-          Image(systemName: "trash").foregroundStyle(.red).frame(width: Columns.action, height: 24)
+          Image(systemName: "trash").foregroundStyle(.red).font(.system(size: buttons.icon)).frame(width: buttons.inline, height: max(24, buttons.inline))
         }.buttonStyle(MailButtonStyle()).help(L("deleteDraft")).accessibilityLabel(L("deleteDraft"))
           .accessibilityIdentifier("delete-draft-" + entry.id)
-          .padding(.leading, compact ? 0 : rowGap + Columns.action)
+          .padding(.leading, compact ? 0 : rowGap + buttons.inline)
       }.padding(.horizontal, inset)
         .background(checked || editing ? Color.accentColor.opacity(0.10) : hovered ? MailStyle.field : Color.clear)
     }
@@ -477,17 +488,33 @@ struct MailList: View {
           .accessibilityAction(named: Text(L("messageLabels"))) { labeling = row }
           .accessibilityIdentifier("letter-" + String(row.id))
         HStack(spacing: layout == .outline && row.Count > 1 ? Columns.gap : 0) {
-          if layout == .outline && row.Count > 1 {
+          if narrow && row.Count > 1 {
+            VStack(alignment: .leading, spacing: 4) {
+              HStack(spacing: 3) {
+                threadButton(row, arrowOnly: true)
+                Text(row.topic).fontWeight(.semibold).allowsHitTesting(false)
+              }
+              HStack(spacing: 3) {
+                if !row.Seen { unreadButton(row) }
+                threadButton(row)
+                Spacer(minLength: 0)
+                compactMetadata(row, date: date, hovered: hovered)
+              }
+            }
+          } else if layout == .outline && row.Count > 1 {
             threadButton(row, arrowOnly: true)
             if !row.Seen { unreadButton(row) }
             Text(row.topic).fontWeight(.semibold).allowsHitTesting(false).frame(maxWidth: .infinity, alignment: .leading)
             threadButton(row)
             compactMetadata(row, date: date, hovered: hovered)
           } else {
-            SenderAvatar(name: name, address: showRecipient ? row.Recipients?.first ?? "" : row.Address, size: Columns.avatar, allowDownload: m.prefs.allowLogoRequests)
-              .allowsHitTesting(false).accessibilityHidden(true)
+            if !narrow {
+              SenderAvatar(name: name, address: showRecipient ? row.Recipients?.first ?? "" : row.Address,
+                           size: Columns.avatar, allowDownload: m.prefs.allowLogoRequests)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
             if row.Seen {
-              Color.clear.frame(width: Columns.unread, height: Columns.unread).allowsHitTesting(false)
+              Color.clear.frame(width: unreadWidth, height: unreadWidth).allowsHitTesting(false)
             } else {
               unreadButton(row)
             }
@@ -524,7 +551,7 @@ struct MailList: View {
         }.font(.system(size: m.prefs.list))
       }.frame(maxWidth: .infinity)
       if !compact { rowActions(row, hovered: hovered) }
-    }.lineLimit(1).padding(.horizontal, inset).frame(height: layout.height(font: m.prefs.list, group: row.Count > 1))
+    }.lineLimit(1).padding(.horizontal, inset).frame(height: layout.height(font: m.prefs.list, group: row.Count > 1, buttons: buttons))
       .background(
         current || !ids.isDisjoint(with: m.checked) ? Color.accentColor.opacity(0.10)
           : row.Flagged == true ? MailStyle.adaptive(0xfffacb, 0x494024)
@@ -538,15 +565,15 @@ struct MailList: View {
       }
   }
   @ViewBuilder private func rowActions(_ row: Letter, hovered: Bool) -> some View {
-      ImportantButton(marked: row.Flagged == true) { m.setImportant(row, profile: profile) }
-        .frame(width: Columns.action)
+      ImportantButton(marked: row.Flagged == true, inline: true) { m.setImportant(row, profile: profile) }
+        .frame(width: buttons.inline)
         .accessibilityIdentifier("important-" + String(row.id))
         .opacity(hovered || row.Flagged == true ? 1 : 0)
         .allowsHitTesting(hovered || row.Flagged == true)
       Button {
         labeling = row
       } label: {
-        Image(systemName: "tag").font(.caption).frame(width: Columns.action)
+        Image(systemName: "tag").font(.system(size: buttons.icon)).frame(width: buttons.inline, height: buttons.inline)
       }
       .buttonStyle(MailButtonStyle()).foregroundStyle(MailStyle.muted).help(L("messageLabels")).opacity(
         hovered ? 1 : 0
@@ -579,13 +606,13 @@ struct MailList: View {
     } label: {
       if arrowOnly {
         Image(systemName: open ? "chevron.down" : "chevron.right")
-          .font(.system(size: 12, weight: .semibold)).frame(width: 17, height: 24)
+          .font(.system(size: buttons.text, weight: .semibold)).frame(width: buttons.inline, height: max(24, buttons.inline))
       } else {
         HStack(spacing: 4) {
           if layout == .stacked { Image(systemName: "bubble.left.and.bubble.right") }
           Text(layout == .columns ? count : String(row.Count)).monospacedDigit()
-        }.font(.system(size: max(12, m.prefs.list - 2), weight: .bold)).fixedSize()
-          .padding(.horizontal, 7).frame(minHeight: 22)
+        }.font(.system(size: max(buttons.text, m.prefs.list - 2), weight: .bold)).fixedSize()
+          .padding(.horizontal, 7).frame(minHeight: max(22, buttons.inline))
           .foregroundStyle(scheme == .dark ? Color.black : Color.white)
           .background(MailStyle.accent(m.prefs.accent), in: RoundedRectangle(cornerRadius: 6))
       }
@@ -645,7 +672,7 @@ struct MailList: View {
           }.lineLimit(1).contentShape(Rectangle())
         }.buttonStyle(MailButtonStyle()).accessibilityIdentifier("thread-member-" + String(child.id))
           .accessibilityAddTraits(selected ? .isSelected : [])
-      }.padding(.leading, inset + Columns.checkbox + rowGap).padding(.trailing, inset)
+      }.padding(.leading, inset + buttons.inline + rowGap).padding(.trailing, inset)
         .font(.system(size: m.prefs.list))
         .frame(height: MailListLayout.memberHeight(m.prefs.list))
         .background(selected ? Color.accentColor.opacity(0.13) : MailStyle.sidebar)
@@ -665,9 +692,9 @@ struct MailList: View {
   {
     return Button(action: change) {
       Image(systemName: all ? "checkmark.square.fill" : partial ? "minus.square.fill" : "square")
-        .font(.system(size: 16)).foregroundStyle(
+        .font(.system(size: 16 + buttons.extra)).foregroundStyle(
           all || partial ? Color.accentColor : MailStyle.muted)
-        .frame(width: Columns.checkbox, height: 24).contentShape(Rectangle())
+        .frame(width: buttons.inline, height: max(24, buttons.inline)).contentShape(Rectangle())
     }.buttonStyle(MailButtonStyle()).accessibilityLabel(title).accessibilityValue(
       all ? L("selectedLabel") : partial ? L("partiallySelected") : L("notSelected"))
   }
@@ -695,8 +722,8 @@ struct MailList: View {
     return Button {
       m.flag(profile, ids: row.selectionIDs)
     } label: {
-      Circle().fill(Color.accentColor).frame(width: 10, height: 10)
-        .frame(width: Columns.unread, height: Columns.unread).contentShape(Rectangle())
+      Circle().fill(Color.accentColor).frame(width: 10 + buttons.extra, height: 10 + buttons.extra)
+        .frame(width: unreadWidth, height: unreadWidth).contentShape(Rectangle())
     }.buttonStyle(MailButtonStyle()).help(title).accessibilityLabel(title)
       .accessibilityIdentifier("mark-read-" + String(row.id))
   }
@@ -750,9 +777,9 @@ struct MailList: View {
   {
     Button(action: run) {
       HStack(spacing: 5) {
-        Image(systemName: image)
-        if !iconOnly { Text(title) }
-      }
+        Image(systemName: image).font(.system(size: buttons.icon))
+        if !iconOnly { Text(title).fontWeight(.semibold) }
+      }.mailActionLabel()
     }
     .buttonStyle(MailButtonStyle()).foregroundStyle(destructive ? Color.red : MailStyle.muted).accessibilityLabel(title).accessibilityIdentifier(
       "action-" + title
@@ -769,6 +796,7 @@ private struct FolderSelectionScope: Hashable {
 }
 
 private struct FolderSelectionMenu: View {
+  @Environment(\.mailButtonSize) private var buttons
   let profile: Profile
   @EnvironmentObject private var m: MailModel
   @ViewState private var selecting = false
@@ -784,8 +812,8 @@ private struct FolderSelectionMenu: View {
                  if key == clear { m.checked = []; m.checkedDrafts = [] }
                  else { selecting = true }
                }) {
-      Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-        .frame(width: 22, height: 24)
+      Image(systemName: "chevron.down").font(.system(size: buttons.text - 2, weight: .semibold))
+        .frame(width: buttons.side, height: max(24, buttons.side))
     }.disabled(selecting || m.listLoading || (m.mailCount == 0 && m.drafts.isEmpty))
       .task(id: selecting) {
         guard selecting else { return }
@@ -812,6 +840,7 @@ private struct HoverMailRow<Content: View>: View {
 }
 
 struct MessageLabelsPanel: View {
+  @Environment(\.mailButtonSize) private var buttons
   let row: Letter, profile: Profile
   @EnvironmentObject var m: MailModel
   @Environment(\.dismiss) var dismiss
@@ -827,7 +856,7 @@ struct MessageLabelsPanel: View {
         Button {
           dismiss()
         } label: {
-          Image(systemName: "xmark").padding(6)
+          Image(systemName: "xmark").mailIcon()
         }
         .buttonStyle(MailButtonStyle()).accessibilityLabel(L("closeWindow"))
       }.padding(.horizontal, 22).frame(height: 58)
@@ -848,16 +877,16 @@ struct MessageLabelsPanel: View {
                     HStack(spacing: 8) {
                       Image(systemName: chosenLabels.contains(tag) ? "checkmark.square.fill" : "square")
                         .foregroundStyle(chosenLabels.contains(tag) ? Color.accentColor : MailStyle.muted)
-                        .font(.system(size: 16))
+                        .font(.system(size: 16 + buttons.extra))
                       Circle().fill(m.labelCounts[tag]?.tint ?? .accentColor).frame(width: 8, height: 8)
                       Text(tag)
                       Spacer()
-                    }.padding(.horizontal, 7).frame(height: 32).contentShape(Rectangle())
+                    }.padding(.horizontal, 7).frame(height: 32 + buttons.extra).contentShape(Rectangle())
                   }.buttonStyle(MailButtonStyle()).accessibilityLabel(tag)
                     .accessibilityValue(chosenLabels.contains(tag) ? L("selectedLabel") : L("noneSelected"))
                 }
               }
-            }.frame(height: min(220, CGFloat(m.tags.count) * 36 - 4))
+            }.frame(height: min(220, CGFloat(m.tags.count) * (36 + buttons.extra) - 4))
           }
         }
         VStack(alignment: .leading, spacing: 5) {
