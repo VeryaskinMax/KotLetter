@@ -178,6 +178,12 @@ func (line lastLine) result() ([]byte, error) {
 			return nil, errors.New("invalid")
 		case "Не удалось прочитать вложение.":
 			return nil, errAttachment
+		case "В настройках профиля свяжите «Корзину» ровно с одной серверной папкой.":
+			return nil, errors.New("move_target")
+		case "Состав писем изменился. Проверьте папку и повторите перемещение.":
+			return nil, errors.New("stale")
+		case "Сначала синхронизируйте изменения отметок писем в этой папке.":
+			return nil, errors.New("flags_pending")
 		case "Результат отправки уже изменился. Проверьте список писем.":
 			return nil, errors.New("stale")
 		case "Дождитесь завершения работы с письмом и повторите проверку.":

@@ -123,6 +123,10 @@ func run(r request, report func(progress)) (_ any, returnedErr error) {
 		return s.page(r)
 	case "trashItems":
 		return s.trashItems(r)
+	case "folderTrashIDs":
+		return s.folderTrashIDs(r)
+	case "folderTrash":
+		return true, s.queueFolderTrash(r)
 	case "folderIDs":
 		if err := s.excludeDraftCopies(&r); err != nil {
 			return nil, err

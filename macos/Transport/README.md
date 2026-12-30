@@ -61,7 +61,7 @@ err := cmd.Execute(ctx, output)
 | Соединение и синхронизация | `imap`, `smtp`, `checkFolders`, `serverFolderCounts`, `discover`, `sync`, `watchInbox`, `pushSeen` |
 | Папки и хранение | `confirm`, `folderEditStarted`, `folderState`, `folders`, `folderSettings`, `newFolder`, `renameFolder`, `reparentFolder`, `removeFolders`, `removeLocalFolders`, `offlinePaths`, `cleanDiscardedFiles` |
 | Списки, чтение и поиск | `mailView`, `list`, `locate`, `folderIDs`, `counts`, `folderCounts`, `open`, `read`, `readMessage`, `related`, `threadOutline`, `selectedLetters`, `forwardLetters`, `correspondents`, `addresses`, `senderIcon` |
-| Правила, метки и корзина | `apply`, `applyMoveRules`, `batchMove`, `batchSeen`, `folderSeen`, `setImportant`, `label`, `unlabel`, `labelCounts`, `tags`, `replaceTags`, `renameTag`, `deleteTag`, `trashItems`, `restore`, `purge` |
+| Правила, метки и корзина | `apply`, `applyMoveRules`, `batchMove`, `batchSeen`, `folderSeen`, `folderTrashIDs`, `folderTrash`, `setImportant`, `label`, `unlabel`, `labelCounts`, `tags`, `replaceTags`, `renameTag`, `deleteTag`, `trashItems`, `restore`, `purge` |
 | Черновики и отправка | `draftOriginal`, `editDraft`, `retireDrafts`, `syncDrafts`, `send`, `pendingSent`, `resolvePendingSent`, `checkPendingSent` |
 | Рассылки | `importAddresses`, `previewMailing`, `createMailing`, `mailings`, `mailingReport`, `mailingRetry`, `mailingMessage`, `sendMailing`, `removeMailing` |
 

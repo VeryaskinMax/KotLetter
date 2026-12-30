@@ -1215,14 +1215,17 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     internal var cleanup by mutableStateOf<CleanupAction?>(null)
         private set
 
-    internal fun prepareCleanup(profile: Account, path: String) {
-        if (BuildConfig.DEMO || navigationBusy || cleanup != null || profile !in profiles ||
-            (path != TRASH && path != SPAM)) return
+    internal fun prepareCleanup(task: FolderTask) {
+        if (BuildConfig.DEMO || navigationBusy || cleanup != null || task !== folderTask || task.running ||
+            task.command != FolderCommand.MENU || !task.canClean) return
+        dismissFolderTask()
+        val profile = task.profile
+        val path = task.path
         val action = CleanupAction(profile, path)
         cleanup = action
         action.job = viewModelScope.launch {
             try {
-                if (path == SPAM) awaitSpamTransfer(action)
+                if (!action.purge) awaitFolderTransfer(action)
                 if (cleanup !== action) return@launch
                 if (profile !in profiles) {
                     action.error = R.string.letter_stale
@@ -1233,13 +1236,13 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                action.error = R.string.ops_failed
+            } catch (e: Exception) {
+                action.error = if (e.message == "move_target") R.string.cleanup_trash_target else R.string.ops_failed
             }
         }
     }
 
-    private suspend fun awaitSpamTransfer(action: CleanupAction) {
+    private suspend fun awaitFolderTransfer(action: CleanupAction) {
         action.waiting = true
         try {
             waitForCleanup(action.profile.id, BackgroundSync.transfers, BackgroundSync.configurationBusy)
@@ -1264,7 +1267,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         action.job = viewModelScope.launch {
             // A check can start while the user reviews the count. Wait again
             // without expanding the confirmed selection or deferring a purge.
-            if (action.path == SPAM) awaitSpamTransfer(action)
+            if (!action.purge) awaitFolderTransfer(action)
             if (cleanup !== action) return@launch
             if (action.profile !in profiles || screen != Screen.MAIL) {
                 action.error = R.string.letter_stale
@@ -1277,8 +1280,8 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             editing = true
             action.running = true
             try {
-                if (action.path == SPAM) {
-                    withContext(Dispatchers.IO) { queueConfirmedSpam { plan.queueSpam() } }
+                if (!action.purge) {
+                    withContext(Dispatchers.IO) { queueConfirmedMove { plan.queueToTrash() } }
                 } else {
                     val saved = withContext(profileIO) { checkNotNull(store.load(id)) }
                     check(saved.account == action.profile)
@@ -1291,7 +1294,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 action.error = when (e.message) {
                     "stale" -> R.string.letter_stale
-                    "move_target" -> R.string.ops_target_missing
+                    "move_target" -> R.string.cleanup_trash_target
                     "flags_pending" -> R.string.ops_flags_pending
                     "move_pending" -> R.string.ops_wait
                     "busy" -> R.string.out_busy
@@ -1314,7 +1317,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
                     reload()
                 }
             } else find.changed(id)
-            if (action.error == null && action.path == SPAM && BackgroundSync.mode(appContext, id) == SyncMode.ENABLED) {
+            if (action.error == null && !action.purge && BackgroundSync.mode(appContext, id) == SyncMode.ENABLED) {
                 action.error = BackgroundSync.start(appContext, id, manual = true)
             }
         }

@@ -1,4 +1,12 @@
-# KotLetter 1.3.1 for macOS
+# KotLetter 1.3.2 for macOS and 1.3.4 for Android
+
+December 30, 2026
+
+- Right-click a folder on Mac or touch and hold it on Android to move all downloaded mail in that folder to Trash. The command works in custom folders, Inbox, Sent and Spam.
+- Review the account, folder path and count before confirming. The move covers all pages regardless of filters. The folder, its rules, messages in subfolders and later arrivals stay in place.
+- If multiple server folders share the Trash name, KotLetter asks you to choose a single destination in the profile settings.
+
+## KotLetter 1.3.1 for macOS
 
 - Buttons and click targets are larger by default in the message list, reader, editor and other panels.
 - Preview Compact, Regular or Large buttons in Settings → General → Button size. Message fonts stay the same.

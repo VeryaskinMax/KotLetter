@@ -34,6 +34,10 @@ internal data class FolderExpansion(
 internal fun Map<String, LocalFolder>.canMoveTo(source: String, target: String): Boolean =
     target != source && target != FolderKind.Drafts.path && get(target)?.let { it.sources <= 1 } == true
 
+// Merged folders are valid sources. Only the real Trash root can be purged.
+internal fun Map<String, LocalFolder>.canTrashContents(path: String): Boolean =
+    path in this && path != FolderKind.Drafts.path && path != FolderKind.Trash.path
+
 internal fun Map<String, LocalFolder>.moveTargets(source: String): List<FolderBranch> {
     val targets = keys.filterTo(linkedSetOf()) { canMoveTo(source, it) }
     return folderTree(targets, emptySet()).filter { it.path in targets }

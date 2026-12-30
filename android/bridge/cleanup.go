@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 )
 
@@ -23,57 +24,45 @@ func (m *Mailbox) PrepareCleanup(folder string) (*FolderCleanup, error) {
 		return nil, errors.New("invalid")
 	}
 	plan := &FolderCleanup{mailbox: m, folder: folder}
-	switch folder {
-	case "Корзина":
-		data, err := execute(m.root, map[string]any{"action": "trashItems", "group": true})
-		if err != nil {
-			return nil, err
-		}
-		var items []json.RawMessage
-		if json.Unmarshal(data, &items) != nil {
-			return nil, errors.New("storage")
-		}
-		plan.items, plan.count = data, len(items)
-	case "Спам":
-		db, err := m.readOnlyDB()
-		if err != nil {
-			return nil, err
-		}
-		defer db.Close()
-		rows, err := db.Query(`SELECT m.id FROM messages m JOIN folders f ON f.remote=m.remote AND f.valid=m.valid
-			WHERE f.present AND f.selected AND f.selectable AND f.local=? AND m.local_override IS NULL
-			AND m.pending='' AND m.uid>0 AND m.valid>0`, folder)
-		if err != nil {
-			return nil, errors.New("storage")
-		}
-		defer rows.Close()
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if rows.Scan(&id) != nil {
-				return nil, errors.New("storage")
-			}
-			ids = append(ids, id)
-		}
-		if rows.Err() != nil {
-			return nil, errors.New("storage")
-		}
-		plan.items, _ = json.Marshal(ids)
-		plan.count = len(ids)
-	default:
+	if strings.TrimSpace(folder) == "" || folder == "Черновики" {
 		return nil, errors.New("invalid")
 	}
+	fields := map[string]any{"action": "folderTrashIDs", "folder": folder}
+	if folder == "Корзина" {
+		fields = map[string]any{"action": "trashItems", "group": true}
+	}
+	data, err := execute(m.root, fields)
+	if err != nil {
+		return nil, err
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(data, &items) != nil {
+		return nil, errors.New("storage")
+	}
+	plan.items, plan.count = data, len(items)
 	return plan, nil
 }
 
 func (p *FolderCleanup) Count() int     { return p.count }
 func (p *FolderCleanup) Deleted() int64 { return p.deleted.Load() }
 
-func (p *FolderCleanup) QueueSpam() error {
-	if p.folder != "Спам" || p.count == 0 {
+func (p *FolderCleanup) QueueToTrash() error {
+	if p.folder == "Корзина" || p.folder == "Черновики" || p.count == 0 {
 		return errors.New("invalid")
 	}
-	return p.mailbox.BatchMove(p.folder, "Корзина", p.items)
+	m := p.mailbox
+	if !m.beginBatch() {
+		return errors.New("busy")
+	}
+	defer m.endBatch()
+	if !m.beginEdit() {
+		return errors.New("busy")
+	}
+	defer m.endEdit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, err := execute(m.root, map[string]any{"action": "folderTrash", "folder": p.folder, "target": "Корзина", "ids": json.RawMessage(p.items)})
+	return err
 }
 
 func (p *FolderCleanup) PurgeTrash(host string, port int, login, password string) error {

@@ -53,6 +53,9 @@ fun main() {
     check(data.parentTargets("A", mirror = false) == listOf("Входящие", "AA/A", "Домен", "Локальная"))
     check("" in data.parentTargets("A/B/C", mirror = true))
     check(data.canMoveTo("A", "Локальная") && !data.canMoveTo("A", "Домен"))
+    check(data.filterKeys { data.canTrashContents(it) }.keys == data.keys - setOf("Корзина", "Черновики"))
+    check(!data.canTrashContents("A/B")) // synthetic parent
+    check((data + ("A/Корзина" to one)).canTrashContents("A/Корзина"))
     check("Мои проекты".validFolderSegment() && "B".inFolder("A") == "A/B")
     check(listOf("", " ", ".", "..", "A/B", "X\nY").none { it.validFolderSegment() })
 }

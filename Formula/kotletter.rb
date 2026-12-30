@@ -1,9 +1,9 @@
 class Kotletter < Formula
   desc "Native macOS email client for multiple IMAP accounts"
   homepage "https://github.com/VeryaskinMax/KotLetter"
-  url "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.1/KotLetter-1.3.1-source.zip"
-  version "1.3.1"
-  sha256 "97a83e650b7a70ed78b8f7796290311d20bea840e60ae9f2620309b25b0e0814"
+  url "https://github.com/VeryaskinMax/KotLetter/releases/download/v1.3.2/KotLetter-1.3.2-source.zip"
+  version "1.3.2"
+  sha256 "76d16712cad388548d141f38a1eb3fbff5059addc62073ed31e10d9bcf39fec2"
   license "MIT"
 
   depends_on "go" => :build

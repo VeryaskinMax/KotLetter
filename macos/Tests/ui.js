@@ -73,7 +73,12 @@ function center(id) {
 function inspectReader() {
     waitFor(() => findID("test-dock-icon"), "изображение в активной плитке Dock");
     console.log("PASS running app supplies its icon to the Dock tile");
-    for (const [folder, action] of [["Корзина", "Очистить корзину"], ["Спам", "Переместить в корзину"], ["Входящие", "Прочитать все письма в папке"]]) {
+    const moveAll = "Переместить все письма в корзину";
+    for (const [folder, action, canMove] of [
+        ["Корзина", "Очистить корзину", false], ["Черновики", "Переименовать", false],
+        ["Спам", moveAll, true], ["Отправленные", moveAll, true],
+        ["Входящие", "Прочитать все письма в папке", true]
+    ]) {
         const [x,y] = center("folder-"+folder);
         const point = $.CGPointMake(x,y);
         mouse(5,x,y);
@@ -82,9 +87,11 @@ function inspectReader() {
             $.CGEventPost(0,$.CGEventCreateMouseEvent(null,type,point,1));
         }
         waitFor(() => findID("sidebar-command-"+action), "Меню папки "+folder);
+        if (!!findID("sidebar-command-"+moveAll) !== canMove) throw new Error("Перенос писем из папки "+folder);
         events.keyCode(53);
+        waitFor(() => !findID("sidebar-command-"+action), "Закрытие меню "+folder);
     }
-    console.log("PASS right-click menus match Trash, Spam and Inbox");
+    console.log("PASS folder move commands in Inbox, Sent and Spam only among system folders");
     // threadFixture inserts three messages in Inbox. The reply is in Sent.
     assertText("1–3 из 3");
     const letter = waitFor(() => elements().find(e => /^letter--?\d+$/.test(attr(e,"AXIdentifier"))), "тестовое письмо");

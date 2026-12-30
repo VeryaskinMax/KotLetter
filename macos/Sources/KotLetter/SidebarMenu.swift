@@ -71,7 +71,10 @@ struct SidebarPopup: View {
   @ViewState private var active: Int?
   var body: some View {
     GeometryReader { area in
-      let width: CGFloat = (menu.commands.contains { $0.title.count > 23 } ? 250 : 203) + buttons.extra * 12
+      let font = NSFont.systemFont(ofSize: buttons.text)
+      let widest = menu.commands.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+      // Match ChoiceRow's icon, padding, spacing and spacer at all three button sizes.
+      let width = max(203 + buttons.extra * 12, ceil(widest) + buttons.icon + 52)
       let height = CGFloat(menu.commands.count) * (buttons.menuRow + 2) + 8
       ZStack(alignment: .topLeading) {
         Color.clear.contentShape(Rectangle()).onTapGesture(perform: close)

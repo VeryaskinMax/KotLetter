@@ -124,6 +124,8 @@ struct MoveSelection: Identifiable {
   let profile: Profile
   let ids: [Int64]
   let target: String
+  // Folder-wide moves revalidate the exact confirmed IDs against this path.
+  var sourceFolder: String?
 }
 
 private func senderKey(_ address: String) -> String {
@@ -189,6 +191,11 @@ extension MailModel {
     guard let current = prefs.profiles.first(where: { $0.id == move.profile.id }),
       current.key == move.profile.key, current.pendingFolderRemoval == nil
     else { throw Failure(L("profileSettingsHaveChangedTryMoving")) }
+    if let path = move.sourceFolder {
+      guard current.imap == move.profile.imap, current.address == move.profile.address,
+        canMoveFolderMailToTrash(current, path: path), move.target == "Корзина"
+      else { throw Failure(L("profileSettingsHaveChangedTryMoving")) }
+    }
     return current
   }
 
@@ -196,7 +203,8 @@ extension MailModel {
   func queueMove(_ move: MoveSelection, creatingRulesFor confirmed: [String] = []) async throws -> [String] {
     let allowed = Set(confirmed)
     let addresses = confirmed.isEmpty ? [] : try await selectionAddresses(move).filter { allowed.contains($0) }
-    var r = request("batchMove", try currentMoveProfile(move))
+    var r = request(move.sourceFolder == nil ? "batchMove" : "folderTrash", try currentMoveProfile(move))
+    r.folder = move.sourceFolder ?? ""
     r.ids = move.ids
     r.target = move.target
     let _: Bool = try await call(r, Bool.self)
@@ -217,6 +225,7 @@ extension MailModel {
   }
 
   func selectionAddresses(_ move: MoveSelection) async throws -> [String] {
+    guard move.sourceFolder == nil else { return [] }
     var r = request("addresses", try currentMoveProfile(move))
     r.ids = move.ids
     r.target = move.target
@@ -313,10 +322,14 @@ struct MovePanel: View {
   @EnvironmentObject var m: MailModel
   let move: MoveSelection
   private enum Step { case loading, choose, moving, confirm, applying, queued }
-  @ViewState private var step = Step.loading
+  @ViewState private var step: Step
   @ViewState private var issue = ""
   @ViewState private var addresses: [String] = []
   @ViewState private var meter = RuleMoveMeter()
+  init(move: MoveSelection) {
+    self.move = move
+    _step = ViewState(initialValue: move.sourceFolder == nil ? .loading : .choose)
+  }
   private var busy: Bool { step == .moving || step == .applying }
   private var destination: String { L("quotedTitle", move.profile.displayFolder(move.target)) }
   private var moveKey: DialogKey { move.target == "Корзина" ? .delete : .confirm }
@@ -352,7 +365,16 @@ struct MovePanel: View {
             Text(step == .loading ? L("checkingRules") : L("movingSelectedMessages"))
           }.frame(maxWidth: .infinity, minHeight: 60).accessibilityIdentifier("move-progress")
         case .choose:
-          Text(MailStyle.count(move.ids.count, .email) + " · " + move.profile.displayName + " → " + destination)
+          if let path = move.sourceFolder {
+            let parents = m.folderTree(move.profile).ancestors(path).reversed()
+            let source = (Array(parents) + [path]).map(move.profile.displayFolder).joined(separator: " / ")
+            Text(move.profile.address).foregroundStyle(MailStyle.muted)
+            Text(source + " → " + destination).font(.headline).lineLimit(3).truncationMode(.middle).help(source)
+            Text(MailStyle.count(move.ids.count, .email, grouped: true))
+            Text(L("folderTrashScope")).foregroundStyle(MailStyle.muted).fixedSize(horizontal: false, vertical: true)
+          } else {
+            Text(MailStyle.count(move.ids.count, .email) + " · " + move.profile.displayName + " → " + destination)
+          }
           if !addresses.isEmpty {
             Text(addresses.count == 1 ? L("createARuleForThisSender") : L("createRulesForTheseSenders")).font(.headline)
             senderList
@@ -466,19 +488,26 @@ extension MailModel {
       } catch { alert = error.localizedDescription }
     }
   }
-  func moveSpam(_ p: Profile) {
-    Task {
-      var r = request("folderIDs", p)
-      r.folder = "Спам"
-      do {
-        let ids = try await call(r, [Int64].self)
-        guard selected == p.id else { return }
-        if ids.isEmpty {
-          alert = L("spamIsEmpty")
-        } else {
-          moveSelection = MoveSelection(profile: p, ids: ids, target: "Корзина")
-        }
-      } catch { alert = error.localizedDescription }
+  func canMoveFolderMailToTrash(_ p: Profile, path: String) -> Bool {
+    // The sidebar also shows implicit parents that have no mailbox of their own.
+    path != "Корзина" && path != "Черновики" && localFolders(p.id).contains(path)
+  }
+  func confirmFolderTrash(_ p: Profile, path: String) async {
+    guard canMoveFolderMailToTrash(p, path: path) else { return }
+    var r = request("folderTrashIDs", p)
+    r.folder = path
+    do {
+      let ids = try await call(r, [Int64].self)
+      guard selected == p.id, folder == path, tag.isEmpty, moveSelection == nil else { return }
+      let move = MoveSelection(profile: p, ids: ids, target: "Корзина", sourceFolder: path)
+      _ = try currentMoveProfile(move)
+      if ids.isEmpty {
+        alert = L("noMessagesToMove")
+      } else {
+        moveSelection = move
+      }
+    } catch {
+      if selected == p.id && folder == path { alert = error.localizedDescription }
     }
   }
 }

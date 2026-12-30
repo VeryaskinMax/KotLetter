@@ -383,7 +383,8 @@
 "moveOnly" = "Move Only";
 "moveToFolder" = "Move to Folder";
 "moveToLabel" = "Move to {0}?";
-"moveToTrash" = "Move to Trash";
+"moveFolderMailToTrash" = "Move All Emails to Trash";
+"folderTrashScope" = "Only downloaded emails in this folder will move at the next sync. The folder will remain, and emails in subfolders will stay in place. List filters do not apply.";
 "moveToTrashLabel" = "Move to Trash";
 "moveUp" = "Move up";
 "moveUsingRules" = "Move Using Rules";
@@ -599,7 +600,7 @@
 "signInWithGoogle" = "Sign in with Google";
 "signInWithMicrosoft" = "Sign in with Microsoft";
 "skip" = "Skip";
-"spamIsEmpty" = "Spam is empty.";
+"noMessagesToMove" = "No emails are available to move from this folder.";
 "spamSenders" = "Spam Senders";
 "startRecording" = "Start Recording";
 "stopRecording" = "Stop Recording";

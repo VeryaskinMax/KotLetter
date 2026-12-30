@@ -23,7 +23,7 @@ internal suspend fun waitForCleanup(
 // A live flag check can still briefly own the native edit lock as the UI
 // switches to editing. Only "busy" precedes the local MOVE transaction.
 // Never retry other errors, refresh the selection or replay a server purge.
-internal suspend fun queueConfirmedSpam(queue: () -> Unit) {
+internal suspend fun queueConfirmedMove(queue: () -> Unit) {
     for (attempt in 0..2) {
         try {
             queue()

@@ -124,4 +124,22 @@ func TestMoveSync(t *testing.T) {
 	if len(moveRows(t, m, archive)) != 2 || len(moveRows(t, m, targetBox)) != 1 {
 		t.Fatal("moved a reused UID")
 	}
+	// A fresh folder confirmation after the rollover must move both
+	// current messages while preserving the now empty server folder.
+	plan, err := m.PrepareCleanup(archive)
+	moveOK(t, err)
+	if plan.Count() != 2 {
+		t.Fatal(plan.Count())
+	}
+	moveOK(t, plan.QueueToTrash())
+	moveOK(t, syncAll())
+	requireMoves(t, m, 0)
+	after, err := savedFolders(m.root)
+	moveOK(t, err)
+	for _, f := range after {
+		if f.Remote == archive && f.Selected && len(moveRows(t, m, archive)) == 0 && len(moveRows(t, m, targetBox)) == 3 {
+			return
+		}
+	}
+	t.Fatal("expected an empty Archive and three messages in Trash")
 }

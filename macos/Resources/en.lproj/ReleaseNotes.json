@@ -1,10 +1,9 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "title": "What’s new in KotLetter",
   "changes": [
-    "Buttons are larger by default, making them easier to click in the message list, reader and editor.",
-    "Choose Compact, Regular or Large in Settings → General → Button size. Preview the result and click Save. Your message text stays the same size.",
-    "In narrow panes, actions wrap onto another row or appear as icons with tooltips.",
+    "Right-click a folder and choose “Move All Emails to Trash”. Check the account, folder and message count before confirming.",
+    "The command moves downloaded messages across all pages, regardless of filters. It keeps the folder, its subfolders and messages that arrive after the count.",
     "If you are updating from 1.2.1–1.2.4, save your changes and close Settings before clicking “Install and Relaunch”."
   ],
   "link": "View release on GitHub"

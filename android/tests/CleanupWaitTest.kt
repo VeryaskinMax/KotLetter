@@ -26,7 +26,7 @@ fun main() = runBlocking {
         var queued = 0
         val confirm = launch(start = CoroutineStart.UNDISPATCHED) {
             awaitYandex()
-            queueConfirmedSpam { queued++ }
+            queueConfirmedMove { queued++ }
         }
         transfers.value = busy
         configuring.value = false
@@ -39,7 +39,7 @@ fun main() = runBlocking {
         transfers.value = busy
         val cancel = launch(start = CoroutineStart.UNDISPATCHED) {
             awaitYandex()
-            queueConfirmedSpam { queued++ }
+            queueConfirmedMove { queued++ }
         }
         cancel.cancelAndJoin()
         transfers.value = emptyMap()
@@ -47,11 +47,11 @@ fun main() = runBlocking {
         check(queued == 1)
 
         var attempts = 0
-        queueConfirmedSpam { if (++attempts < 2) error("busy") }
+        queueConfirmedMove { if (++attempts < 2) error("busy") }
         check(attempts == 2)
-        for (reason in listOf("busy", "stale", "flags_pending", "move_pending", "storage")) {
+        for (reason in listOf("busy", "stale", "flags_pending", "move_pending", "move_target", "storage")) {
             attempts = 0
-            val error = runCatching { queueConfirmedSpam { attempts++; error(reason) } }.exceptionOrNull()
+            val error = runCatching { queueConfirmedMove { attempts++; error(reason) } }.exceptionOrNull()
             check(error?.message == reason && attempts == if (reason == "busy") 3 else 1)
         }
     }

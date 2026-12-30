@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 internal class CleanupAction(val profile: Account, val path: String) {
+    val purge = path == TRASH
     var plan by mutableStateOf<FolderCleanup?>(null)
     var job: Job? = null
     var waiting by mutableStateOf(false)
@@ -27,11 +28,11 @@ internal class CleanupAction(val profile: Account, val path: String) {
 }
 
 internal fun cleanupLabel(path: String) =
-    if (path == TRASH) R.string.cleanup_empty_trash else R.string.cleanup_move_spam
+    if (path == TRASH) R.string.cleanup_empty_trash else R.string.cleanup_move_all
 
 @Composable
 internal fun CleanupDialog(model: InboxModel, action: CleanupAction) {
-    val trash = action.path == TRASH
+    val trash = action.purge
     val title = stringResource(cleanupLabel(action.path))
     val plan = action.plan
     val count = plan?.count()?.toInt() ?: 0
@@ -39,8 +40,12 @@ internal fun CleanupDialog(model: InboxModel, action: CleanupAction) {
     MailDialog(onDismissRequest = model::dismissCleanup) {
         Column(Modifier.fillMaxWidth().background(Ink.paper, RoundedCornerShape(22.dp))
             .verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Label(title, 20, weight = FontWeight.Bold, lines = 3)
-            Label(action.profile.address, 15, color = Ink.link, lines = 3)
+            Label(title, 20, weight = FontWeight.Bold, lines = Int.MAX_VALUE)
+            Label(action.profile.address, 15, color = Ink.link, lines = Int.MAX_VALUE)
+            val aliases = action.profile.folderNames
+            val source = displayFolder(action.path, aliases)
+            Label(if (trash) source else source + " → " + displayFolder(TRASH, aliases),
+                16, weight = FontWeight.Medium, lines = Int.MAX_VALUE)
             when {
                 action.waiting -> Label(stringResource(R.string.sync_waiting), 15, color = Ink.muted, lines = 3)
                 plan == null && failure == null -> Label(stringResource(R.string.loading), 15)
@@ -60,9 +65,9 @@ internal fun CleanupDialog(model: InboxModel, action: CleanupAction) {
                 action.finished && failure == null ->
                     Label(stringResource(R.string.cleanup_queued, number(count)), 15, lines = Int.MAX_VALUE)
                 failure == null -> {
-                    Label(stringResource(if (trash) R.string.cleanup_confirm_purge else R.string.cleanup_confirm_spam,
+                    Label(stringResource(if (trash) R.string.cleanup_confirm_purge else R.string.cleanup_confirm_move,
                         number(count)), 15, color = if (trash) Ink.error else Ink.primary, lines = Int.MAX_VALUE)
-                    PrimaryButton(title) { model.confirmCleanup(action) }
+                    PrimaryButton(if (trash) title else stringResource(R.string.ops_trash)) { model.confirmCleanup(action) }
                 }
             }
             if (failure != null) Label(stringResource(failure), 15, color = Ink.error, lines = Int.MAX_VALUE)

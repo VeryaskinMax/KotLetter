@@ -29,6 +29,7 @@ internal enum class FolderCommand(val key: String, val title: Int, val icon: Gly
 // again before changing storage, even if another client updated the server.
 internal class FolderTask(val profile: Account, val path: String, val folders: Map<String, LocalFolder>) {
     val kind = FolderKind.of(path)
+    val canClean = path == TRASH || folders.canTrashContents(path)
     val branch = folders.branchPaths(path)
     val sourceCount = branch.sumOf { folders.getValue(it).sources }
     val mirror get() = profile.mirrorFolders && (path.isEmpty() ||
@@ -73,9 +74,9 @@ private fun Commands(task: FolderTask, rules: () -> Unit, cleanup: () -> Unit) {
         if (personal) CommandItem(Glyph.Move, R.string.folder_move, click = command(FolderCommand.MOVE))
         CommandItem(Glyph.Read, R.string.folder_mark_read, click = command(FolderCommand.READ))
     }
-    if (task.path == SPAM || task.path == TRASH) {
-        Divider()
-        CommandItem(Glyph.Trash, cleanupLabel(task.path), true, cleanup)
+    if (task.canClean) {
+        if (task.path == TRASH) Divider()
+        CommandItem(Glyph.Trash, cleanupLabel(task.path), task.path == TRASH, cleanup)
     }
     if (personal) {
         Divider()
@@ -181,8 +182,7 @@ internal fun FolderCommandsDialog(model: InboxModel, task: FolderTask, rules: ()
                     dismiss()
                     rules()
                 }, {
-                    dismiss()
-                    model.prepareCleanup(task.profile, task.path)
+                    model.prepareCleanup(task)
                 })
                 else -> FolderForm(task) { model.performFolderTask(task, it) }
             }

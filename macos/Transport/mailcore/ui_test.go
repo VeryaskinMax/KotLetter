@@ -73,6 +73,9 @@ func TestUIBridge(t *testing.T) {
 				spam := folder{"Junk", systemFolders[3], "/", true, true}
 				trash := folder{"Trash", systemFolders[4], "/", true, true}
 				e = s.catalog([]folder{inbox, draft, spam, trash}, true)
+				if e == nil {
+					_, e = s.Exec("UPDATE folders SET valid=1")
+				}
 				for _, box := range []folder{draft, spam, trash} {
 					if e == nil {
 						e = s.insert(box, 1, 1, letter{Subject: "Служебное письмо", Address: "service@example.test"}, "", "")

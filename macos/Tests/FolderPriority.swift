@@ -132,6 +132,45 @@ import AppKit
     print("PASS real move events through the bridge, separate refresh count, finished only after list update")
   }
 
+  static func testFolderTrash(_ m: MailModel) async throws {
+    var p = profile("folder-trash")
+    p.syncPaused = true
+    p.localFolderIDs = ["Group/News"]
+    try m.replace(p)
+    let _: Bool = try await m.call(m.request("scrollFixture", p), Bool.self)
+    m.selected = p.id
+    m.folder = "Входящие"
+    m.prefs.size = 25
+    precondition(m.folderTree(p).paths.contains("Group"))
+    for path in ["Group", "Корзина", "Черновики"] {
+      precondition(!m.canMoveFolderMailToTrash(p, path: path))
+    }
+    for path in ["Group/News", "Входящие", "Спам", "Отправленные"] {
+      precondition(m.canMoveFolderMailToTrash(p, path: path))
+    }
+    await m.confirmFolderTrash(p, path: m.folder)
+    let first = m.moveSelection!
+    precondition(first.ids.count == 100 && first.profile.id == p.id)
+    precondition(first.sourceFolder == "Входящие" && first.target == "Корзина")
+    let addresses = try await m.selectionAddresses(first)
+    precondition(addresses.isEmpty)
+    m.moveSelection = nil // Cancel, then reopen. No IDs should be pending yet.
+    await m.confirmFolderTrash(p, path: m.folder)
+    let confirmed = m.moveSelection!
+    precondition(Set(confirmed.ids) == Set(first.ids))
+    let added = try await m.queueMove(confirmed, creatingRulesFor: ["news@github.com"])
+    m.moveSelection = nil
+    precondition(added.isEmpty && m.profile?.rules.isEmpty == true && m.syncWorkers[p.id] == nil)
+    await m.confirmFolderTrash(p, path: m.folder)
+    precondition(m.moveSelection == nil && m.alert == L("noMessagesToMove"))
+    m.alert = nil
+    m.folder = "Спам"
+    await m.confirmFolderTrash(p, path: m.folder)
+    precondition(m.moveSelection?.ids.count == 1)
+    m.moveSelection = nil
+    print("PASS folder trash confirms all pages, excludes synthetic groups and drafts, preserves other folders and never creates rules")
+  }
+
   static func testMirroredFolders(_ m: MailModel, root: URL) async throws {
     var p = profile("pause")
     p.mirrorFolderOperations = true
@@ -368,5 +407,6 @@ import AppKit
     }
     print("PASS per-profile checkpoints, idle timer skips refresh, manual check still reloads")
     try await testMoveRules(m, otherProfile: a)
+    try await testFolderTrash(m)
   }
 }

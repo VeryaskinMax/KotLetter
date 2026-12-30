@@ -608,7 +608,11 @@ struct Workspace: View {
     if !systemFolders.dropFirst().contains(path) {
       items.append(command(L("markAllMessagesAsRead"), "envelope.open") { m.readFolder = path })
     }
-    if path == "Спам" { items.append(command(L("moveToTrash"), "trash", destructive: true) { m.moveSpam(p) }) }
+    if m.canMoveFolderMailToTrash(p, path: path) {
+      items.append(command(L("moveFolderMailToTrash"), "envelope.stack", destructive: true) {
+        Task { await m.confirmFolderTrash(p, path: path) }
+      })
+    }
     if path == "Корзина" && !m.purging.contains(p.id) {
       items.append(command(L("emptyTrash"), "trash", destructive: true) { m.confirmPurge(p) })
     }
